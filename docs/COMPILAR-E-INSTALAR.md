@@ -104,8 +104,16 @@ nrfutil settings generate --family NRF52 \
 Ordem de gravação (com a ferramenta do seu gravador; endereços no mapa de
 flash do documento de hardware):
 
-1. Apagar o chip (`ERASEALL`). **Isto apaga o firmware original para
-   sempre** (APPROTECT impede backup) e libera a leitura.
+0. Opcional, antes de apagar: se quiser tentar backup do firmware
+   oficial/de fábrica, faça agora pelo método avançado de dump com glitch
+   no APPROTECT de
+   [MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+   e confira flash completa + UICR (ver
+   [HARDWARE-E-SWD.md](HARDWARE-E-SWD.md#backup-do-firmware-original-antes-de-apagar-opcional-avançado)).
+   Por SWD comum o APPROTECT impede a leitura, e esse método não foi
+   testado no G5.
+1. Apagar o chip (`ERASEALL`). Sem um dump válido do passo 0, **isto
+   apaga o firmware original para sempre** e libera a leitura.
 2. Gravar o SoftDevice S132 em `0x00000`.
 3. Gravar o bootloader em `0x78000`.
 4. Gravar o aplicativo em `0x26000`.

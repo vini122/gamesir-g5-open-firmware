@@ -240,19 +240,52 @@ because derivative projects may move the GPIOs.
 - [ ] Only CLK/DIO/GND connected; VDD not powered.
 - [ ] Controller stably powered over USB.
 - [ ] IDCODE read as `0x2BA01477` more than once.
+- [ ] Stock backup decided: either an advanced dump made and verified
+      (section below), or you accept that erasing is one-way.
 - [ ] SoftDevice, bootloader, application, and settings verified.
 - [ ] DFU key decided: release bootloader, or a bootloader rebuilt with
       your own public key.
 - [ ] Enough time and firm wires to finish without moving the controller.
 
+### Backing up the stock firmware before erasing (optional, advanced)
+
+Ordinary SWD cannot back it up: the stock firmware has **APPROTECT
+enabled**, which blocks reading flash/UICR.
+
+If you want to try preserving the official/factory firmware **before**
+the first `ERASEALL`, look at
+[MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware).
+For another nRF52832 device (Wahoo KICKR CORE), it documents an ESP32
+programmer with an **APPROTECT voltage glitch** to dump flash and UICR,
+and to flash back afterwards. That is the reference given here for
+anyone who really wants to attempt a backup before erasing.
+
+Important limits:
+
+- **It has not been tested on the GameSir G5 in this project.** The G5
+  board, pads, power arrangement, and glitch point (DEC1) must be checked
+  on real hardware; do not copy the KICKR CORE wiring blindly.
+- It is not the same as the ordinary SWD probe in
+  [`tools/esp32-swd-probe/`](../tools/esp32-swd-probe/): that reads the
+  IDCODE, erases, and flashes, but does **not** glitch or read protected
+  firmware.
+- Glitching can fail repeatedly and can damage/brick the device. Success
+  on the other device does not guarantee success on the G5.
+- If you try it: dump **before** any `ERASEALL`, save the full flash
+  (512 KiB) and UICR (4 KiB), repeat the read, and compare size/hash of
+  the copies. Keep the dump private: it is proprietary firmware and may
+  contain device data; do not publish or redistribute it.
+- Only assume there is a way back if the dump is complete and verified.
+  If the dump fails, the decision is unchanged: erasing is one-way.
+
 ### The point of no return
 
-The stock firmware has **APPROTECT enabled**: it cannot be read or backed
-up. The first `ERASEALL` erases stock forever and unlocks chip readout.
-Only do it with SoftDevice, bootloader, application, and settings already
-built and verified, and with time to finish flashing without interruption.
-The flashing walkthrough is in
-[COMPILAR-E-INSTALAR.md](COMPILAR-E-INSTALAR.md) (Portuguese).
+Without a valid dump from the advanced method above, the first
+`ERASEALL` erases stock forever and unlocks chip readout. Only do it
+with SoftDevice, bootloader, application, and settings already built and
+verified, and with time to finish flashing without interruption. The
+flashing walkthrough is in
+[BUILD-AND-INSTALL.md](BUILD-AND-INSTALL.md).
 
 ### Recovery
 

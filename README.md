@@ -11,10 +11,17 @@ Versão atual do código neste repositório: **0.42**.
 > **Aviso importante:** instalar este firmware exige abrir o controle e
 > gravar pela interface SWD na primeira vez. O firmware original tem a
 > proteção de leitura (APPROTECT) ligada, portanto **não é possível fazer
-> backup do original** antes de apagar. Depois de apagado, não há volta
-> para o firmware de fábrica por este caminho. Faça por sua conta e risco:
-> gravação interrompida pode deixar o controle sem ligar, recuperável só
-> por SWD. Isto não é um produto oficial da GameSir.
+> backup do original por SWD comum**. Quem quiser tentar preservar o
+> firmware de fábrica antes de apagar pode estudar o método avançado de
+> dump com glitch no APPROTECT do projeto
+> [MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+> (ESP32 + circuito de glitch, feito para outro aparelho com nRF52832;
+> **não testado no G5** e com risco próprio). Sem um dump válido e
+> conferido, depois de apagado não há volta para o firmware de fábrica.
+> Faça por sua conta e risco: gravação interrompida pode deixar o
+> controle sem ligar, recuperável só por SWD. Isto não é um produto
+> oficial da GameSir. Veja
+> [backup antes de apagar](docs/HARDWARE-E-SWD.md#backup-do-firmware-original-antes-de-apagar-opcional-avançado).
 
 O repositório contém o **código-fonte, a documentação e uma release pronta**
 (`release/v0.42/`): imagem completa, SoftDevice S132, bootloader livre,
@@ -178,7 +185,10 @@ o micro-ecc em `external/micro-ecc`.
    bootloader, aplicativo, settings e UICR. Endereços e ordem em
    [docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md) e pads/fios em
    [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md). Atenção: apagar o chip
-   apaga o firmware original para sempre (APPROTECT impede backup).
+   apaga o firmware original para sempre. Se quiser tentar backup antes,
+   faça isso **antes** do `ERASEALL` pelo método opcional/avançado citado
+   no aviso acima e confira o dump; por SWD comum o APPROTECT impede a
+   leitura.
 2. **Depois, por Bluetooth**: gerar o pacote DFU assinado com o `nrfutil`
    e enviar para `Gamesir-G5-DFU` (ou pelo serviço buttonless com o
    controle conectado em qualquer modo). Sem anti-rollback: qualquer

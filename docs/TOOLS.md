@@ -17,8 +17,14 @@ The tools live in [`tools/`](../tools/).
 
 > **The warning that matters:** the first SWD flash erases the stock
 > firmware forever. Read protection (APPROTECT) is on, so there is no
-> backup of the original. Bluetooth updates after that are safe and
-> reversible (no anti-rollback).
+> backup of the original **over ordinary SWD**. If you want to try
+> preserving the official firmware before erasing, look at the advanced
+> APPROTECT-glitch dump in
+> [MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+> (another nRF52832 device, not tested on the G5; see
+> [HARDWARE-AND-SWD.md](HARDWARE-AND-SWD.md#backing-up-the-stock-firmware-before-erasing-optional-advanced)).
+> Bluetooth updates after that are safe and reversible (no
+> anti-rollback).
 
 ![SWD flashing: open G5 board wired to an M5StickC PLUS2, powered from a power bank](images/gravacao-swd-m5stick.webp)
 

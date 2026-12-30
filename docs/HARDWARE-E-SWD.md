@@ -241,18 +241,51 @@ podem mudar os GPIOs.
 - [ ] Somente CLK/DIO/GND ligados; VDD sem alimentação.
 - [ ] Controle alimentado de forma estável pelo USB.
 - [ ] IDCODE lido como `0x2BA01477` mais de uma vez.
+- [ ] Backup do original decidido: ou dump avançado feito e conferido
+      (seção abaixo), ou ciência de que apagar é sem volta.
 - [ ] SoftDevice, bootloader, aplicativo e settings conferidos.
 - [ ] Chave DFU decidida: bootloader da release ou bootloader recompilado
       com a sua chave pública.
 - [ ] Tempo e fios firmes para concluir sem mexer no controle.
 
+### Backup do firmware original antes de apagar (opcional, avançado)
+
+Por SWD comum não há backup: o firmware original tem **APPROTECT
+ligado** e a leitura da flash/UICR é bloqueada.
+
+Quem quiser tentar preservar o firmware oficial/de fábrica **antes** do
+primeiro `ERASEALL` pode estudar o projeto
+[MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware).
+Ele documenta, para outro aparelho com nRF52832 (Wahoo KICKR CORE), um
+gravador ESP32 com **glitch de tensão no APPROTECT** para despejar
+(dump) a flash e a UICR, além de regravar depois. É a referência indicada
+aqui para quem faz questão de tentar o backup antes de apagar.
+
+Limites importantes:
+
+- **Não foi testado no GameSir G5 neste projeto.** A placa, os pads, a
+  alimentação e o ponto de glitch (DEC1) do G5 precisam ser conferidos no
+  hardware real; não copie a fiação do KICKR CORE no escuro.
+- Não é a mesma coisa que a probe SWD comum de
+  [`tools/esp32-swd-probe/`](../tools/esp32-swd-probe/): ela lê IDCODE,
+  apaga e grava, mas **não** faz glitch nem lê firmware protegido.
+- Glitch pode falhar repetidamente e pode danificar/bricar o aparelho.
+  Sucesso no outro aparelho não garante sucesso no G5.
+- Se tentar: faça o dump **antes** de qualquer `ERASEALL`, salve a flash
+  completa (512 KiB) e a UICR (4 KiB), repita a leitura e compare
+  tamanho/hash das cópias. Guarde o dump só para você: é firmware
+  proprietário e pode conter dados do aparelho; não publique nem
+  redistribua.
+- Só considere que existe volta se o dump estiver completo e conferido.
+  Se o dump falhar, a decisão continua a mesma: apagar é sem volta.
+
 ### O ponto sem volta
 
-O firmware original tem **APPROTECT ligado**: não dá para ler nem fazer
-backup dele. O primeiro `ERASEALL` apaga o original para sempre e libera
-a leitura do chip. Só faça isso com SoftDevice, bootloader, aplicativo e
-settings já compilados e conferidos, e com tempo para concluir a gravação
-sem interrupção. O passo a passo de gravação está em
+Sem um dump válido pelo método avançado acima, o primeiro `ERASEALL`
+apaga o original para sempre e libera a leitura do chip. Só faça isso
+com SoftDevice, bootloader, aplicativo e settings já compilados e
+conferidos, e com tempo para concluir a gravação sem interrupção. O
+passo a passo de gravação está em
 [COMPILAR-E-INSTALAR.md](COMPILAR-E-INSTALAR.md).
 
 ### Recuperação

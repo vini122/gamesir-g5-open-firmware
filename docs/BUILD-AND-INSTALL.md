@@ -71,8 +71,17 @@ Wiring, programmer options (M5StickC PLUS2/ESP32 DIY probe, J-Link,
 CMSIS-DAP, ST-Link, Pico Debugprobe) and the pre-erase checklist:
 [HARDWARE-AND-SWD.md](HARDWARE-AND-SWD.md) and [TOOLS.md](TOOLS.md).
 
-Order: `ERASEALL` (erases the stock firmware forever — APPROTECT blocks
-any backup), SoftDevice at `0x00000`, bootloader at `0x78000`,
+Optional step 0, before erasing: if you want to attempt a backup of the
+official/factory firmware, do it now with the advanced APPROTECT-glitch
+dump method from
+[MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+and verify the full flash + UICR (see
+[HARDWARE-AND-SWD.md](HARDWARE-AND-SWD.md#backing-up-the-stock-firmware-before-erasing-optional-advanced)).
+Ordinary SWD cannot read it because of APPROTECT, and that method has not
+been tested on the G5.
+
+Order: `ERASEALL` (without a valid dump from step 0, this erases the
+stock firmware forever), SoftDevice at `0x00000`, bootloader at `0x78000`,
 application at `0x26000`, settings at `0x7F000` (optional: without valid
 settings it boots into `Gamesir-G5-DFU`, also a valid path). Check UICR:
 bootloader `0x78000`, MBR params `0x7E000`, NFCPINS `0xFFFFFFFE`. Verify

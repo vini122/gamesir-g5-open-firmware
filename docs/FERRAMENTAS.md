@@ -17,8 +17,14 @@ As ferramentas ficam na pasta [`tools/`](../tools/).
 
 > **Antes de tudo, o aviso que importa:** a primeira gravação por SWD
 > apaga o firmware original para sempre. O chip tem a proteção de leitura
-> (APPROTECT) ligada, então não existe backup do original. Atualizar por
-> Bluetooth depois disso é seguro e reversível (sem anti-rollback).
+> (APPROTECT) ligada, então não existe backup do original **por SWD
+> comum**. Quem quiser tentar preservar o firmware oficial antes de
+> apagar pode estudar o dump avançado com glitch no APPROTECT de
+> [MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+> (outro aparelho nRF52832, não testado no G5; ver
+> [HARDWARE-E-SWD.md](HARDWARE-E-SWD.md#backup-do-firmware-original-antes-de-apagar-opcional-avançado)).
+> Atualizar por Bluetooth depois disso é seguro e reversível (sem
+> anti-rollback).
 
 ![Gravação por SWD: placa do G5 aberta ligada ao M5StickC PLUS2, alimentado por power bank](images/gravacao-swd-m5stick.webp)
 

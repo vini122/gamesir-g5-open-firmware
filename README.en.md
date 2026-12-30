@@ -11,10 +11,17 @@ Current source version in this repository: **0.42**.
 > **Important warning:** installing this firmware requires opening the
 > controller and flashing over SWD the first time. The stock firmware has
 > read protection (APPROTECT) enabled, so **the original firmware cannot
-> be backed up** before erasing. Once erased, there is no way back to the
-> factory firmware through this path. Proceed at your own risk: an
-> interrupted flash can leave the controller unable to boot, recoverable
-> only over SWD. This is not an official GameSir product.
+> be backed up over ordinary SWD**. If you want to try preserving the
+> factory firmware before erasing, look at the advanced APPROTECT-glitch
+> dump method in
+> [MarcoAbramo/wahoo-kickr-core-nrf52-firmware](https://github.com/MarcoAbramo/wahoo-kickr-core-nrf52-firmware)
+> (ESP32 plus glitch circuitry, made for another nRF52832 device;
+> **not tested on the G5** and with risks of its own). Without a valid,
+> verified dump, once erased there is no way back to the factory
+> firmware. Proceed at your own risk: an interrupted flash can leave the
+> controller unable to boot, recoverable only over SWD. This is not an
+> official GameSir product. See
+> [backing up before erasing](docs/HARDWARE-AND-SWD.md#backing-up-the-stock-firmware-before-erasing-optional-advanced).
 
 The repository contains the **source code, documentation, and a ready-made
 release** (`release/v0.42/`): full flash image, S132 SoftDevice, open
@@ -176,7 +183,10 @@ micro-ecc under `external/micro-ecc`.
    order are in [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md);
    pads, wiring diagrams, and programmer options are in
    [docs/HARDWARE-AND-SWD.md](docs/HARDWARE-AND-SWD.md). Erasing the chip
-   erases the stock firmware forever because APPROTECT prevents backup.
+   erases the stock firmware forever. If you want to attempt a backup,
+   do it **before** `ERASEALL` using the optional/advanced method in the
+   warning above and verify the dump; ordinary SWD cannot read it because
+   of APPROTECT.
 2. **Afterwards, over Bluetooth**: generate a signed DFU package with
    `nrfutil` and send it to `Gamesir-G5-DFU`, or through the buttonless
    service while connected in any mode. There is no anti-rollback: any
