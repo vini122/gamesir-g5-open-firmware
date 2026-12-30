@@ -6,7 +6,13 @@ Firmware alternativo, escrito do zero a partir da análise do hardware e do
 comportamento do firmware original, para o controle **GameSir G5**
 (Nordic **nRF52832**, Bluetooth Low Energy).
 
-Versão atual do código neste repositório: **0.42**.
+Versão atual do código neste repositório: **0.47**.
+
+> **Descrição / Description:** Firmware aberto para o GameSir G5 — modos
+> GameSir/PS4/Xbox, bateria real, trackpad em quatro botões, LED colorido
+> e atualização livre por Bluetooth. · Open firmware for the GameSir G5 —
+> GameSir/PS4/Xbox modes, real battery level, four-button trackpad,
+> color LED, and free Bluetooth updates.
 
 > **Aviso importante:** instalar este firmware exige abrir o controle e
 > gravar pela interface SWD na primeira vez. O firmware original tem a
@@ -26,7 +32,9 @@ Versão atual do código neste repositório: **0.42**.
 O repositório contém o **código-fonte, a documentação e uma release pronta**
 (`release/v0.42/`): imagem completa, SoftDevice S132, bootloader livre,
 aplicativo 0.42 e pacote DFU assinado, com hashes e notas de release —
-chegar e instalar. Também há **ferramentas prontas** em `tools/` para
+chegar e instalar. A release pronta continua sendo a **v0.42**; o
+código-fonte em `app/` já é o da **0.47** (novidades abaixo), ainda sem
+release pronta própria. Também há **ferramentas prontas** em `tools/` para
 enviar DFU por Bluetooth, compilar e gravar por SWD (inclusive criar o
 seu gravador com ESP32/M5StickC PLUS2), ensinadas passo a passo em
 [docs/FERRAMENTAS.md](docs/FERRAMENTAS.md). SDK e toolchain da Nordic/ARM
@@ -54,15 +62,23 @@ Testado no hardware real (Windows, Bluetooth):
   modo, mesmo se conectar no meio), cor fixa quando conectado e piscando
   quando desconectado, como no original.
 - **Segurar Home por 3 s desliga** o controle (sequência de desligamento
-  do original).
-- **Desliga sozinho após 30 s sem conexão.**
+  do original), entrando em SYSTEMOFF e acordando no Home, sem reset.
+- **Desliga sozinho após 30 s sem conexão** e após **3 minutos sem
+  atividade** (botões/direcional/trackpad/analógico zeram o contador).
+- **Ligar só com toque longo**: segurar o Home por 2 s; um pique curto não
+  liga. **Plugar o carregador desligado só carrega**, sem ligar nem
+  anunciar Bluetooth (1º LED do topo piscando); toque longo liga plugado.
+- **Bateria real**: leitura do VBAT (AIN7/P0.31) 1×/s com filtro,
+  porcentagem calibrada no hardware e serviço BAS atualizado (não é mais
+  100 fixo); LEDs do topo mostram o nível ao ligar e ao plugar/desplugar,
+  e atualização DFU com bateria crítica sem carga é adiada.
 - **Três modos de identidade**, trocados segurando Home + número por 5 s
   (ao ligar ou já ligado; o controle reinicia no modo escolhido e o modo
   fica gravado em flash):
 
   | Combo | Modo | Nome BLE | VID:PID | Cor do Home |
   |---|---|---|---|---|
-  | Home+1 | Padrão | `Gamesir-G5` | 05AC:057A | roxo |
+  | Home+1 | Padrão | `Gamesir-G5` | 05AC:057A | ciano |
   | Home+2 | PlayStation | `Wireless Controller` | 054C:09CC | azul |
   | Home+3 | Xbox | `Xbox Wireless Controller` | 045E:0B13 | verde |
   | Home+4 | reservado | — | — | — |
@@ -97,8 +113,10 @@ Coisas que o firmware de fábrica fazia e foram reproduzidas:
 - Trackpad como quatro botões X/Y/B/A sem zona morta (o original tinha
   zonas configuráveis e modo mouse).
 - Modos PlayStation/Xbox por Home+2/Home+3 (o original não tinha).
-- Gradiente de cores ao ligar; cores por modo (roxo/azul/verde).
-- Desligamento automático após 30 s sem conexão.
+- Gradiente de cores fluido ao ligar (4 s); cores por modo
+  (ciano/azul/verde).
+- Bateria real no BAS, desligamento após 30 s sem conexão e 3 min sem
+  atividade, ligar só com toque longo e carregar desligado sem ligar.
 - Bootloader sem anti-rollback: instalar qualquer versão, para frente ou
   para trás.
 - Log de diagnóstico por BLE.
@@ -111,9 +129,9 @@ Coisas que o firmware de fábrica fazia e foram reproduzidas:
   assinatura saturada do trackpad, sem tempestade de BLE/I2C/flash, e
   mesmo assim o controle cai — o que aponta para causa elétrica/mecânica
   (flex, bateria, curto ao apertar), não resolvida por firmware até aqui.
-- **Porcentagem de bateria não é real**: o serviço BAS existe, mas o nível
-  é fixo em 100. A leitura real (AIN7/P0.31) e a polaridade do pino de
-  carga (P0.29) ainda não foram fechadas no hardware.
+- **Calibração da bateria ancorada num ponto medido** (carregando,
+  raw 552 = 65%; conferido em uso, BAS em 75%): a curva inteira ainda
+  pede coleta cheio/perto de acabar para fechar de vez.
 - **Modo USB com fio não reproduzido**: as funções do chip USB original
   (controle Xbox 360 por cabo, ADB/toque virtual no Android) não estão
   neste firmware. O chip secundário só é usado para botões virtuais e LED.
@@ -218,7 +236,8 @@ publicada aqui. Na prática:
   parâmetros do MBR `0x7E000`, settings `0x7F000`.
 - Trackpad I2C por bit-bang: SCL P0.20, SDA P0.19, IRQ P0.18.
 - Chip USB secundário por UART 115200: RX P0.16, TX P0.17.
-- Trava de energia P0.30; carga P0.29; bateria (a confirmar) AIN7/P0.31.
+- Trava de energia P0.30; carga P0.29 (alto = carregando, confirmado no
+  log); bateria AIN7/P0.31 (confirmado no log).
 
 ![Placa inteira do GameSir G5 aberta: chip principal, chip USB e pads SWD destacados](docs/images/placa-inteira.webp)
 
@@ -243,13 +262,14 @@ Detalhes, tabela de pinos, diagramas de ligação e o procedimento SWD:
 
 ## Histórico
 
-O caminho até a 0.42, versão a versão, está em
+O caminho até a 0.47, versão a versão, está em
 [docs/HISTORICO.md](docs/HISTORICO.md).
 
 ## Contribuir
 
 Issues e pull requests são bem-vindos, principalmente: causa do B+,
-bateria real, modo mouse do trackpad, função para o Home+4 e teste dos
+calibração completa da bateria, modo mouse do trackpad, função para o
+Home+4 e teste dos
 modos PS4/Xbox em outros sistemas. Ao relatar defeito, diga a versão
 (campo *firmware revision* no Bluetooth), o modo e o que o log mostra.
 

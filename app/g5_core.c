@@ -11,7 +11,7 @@ const g5_button_pin_t g5_button_pins[] = {
     { 28, 0x00001000u },
     /* SDL Windows: paddle2:b24 paddle1:b25 paddle4:b26 paddle3:b27
        (L4/R4 fisicos sao paddles; pinos 24/23/22/21 ja respondiam) */
-    { 26, 0x00002000u }, { 27, 0x10000000u }, /* 0.37 R5 bit28 */ /* v15: L3 so bit13/joy14, sem duplicar bit22/joy23 */
+    { 26, 0x00002000u }, { 27, 0x10000000u }, /* 0.28: R5 bit28, sem colidir misc5 b23 */ /* v15: L3 so bit13/joy14, sem duplicar bit22/joy23 */
     { 24, 0x01000000u }, { 23, 0x02000000u },
     { 22, 0x04000000u }, /* 0.39: pin21/B+ fora da tabela, vem do saturado */
     /* v9: captura v8 D5=0x4F D6=0xFF = pinos 12/13/14/15 JA foram a
@@ -21,11 +21,11 @@ const g5_button_pin_t g5_button_pins[] = {
        bits da ponte dele (10=select, 11=start; 14/15 livres p/ L4/R4)
        mantendo os bits originais. Ordem 12=select/13=start e
        14=L4/15=R4 a confirmar no teste; se trocar, inverte na v10. */
-    { 12, 0x00100000u }, { 13, 0x00200000u }, /* SDL misc2:b20 misc3:b21 */ /* v15: botoes fisicos 1/2 -> joy1/2 */
+    { 12, 0x00100000u }, { 13, 0x00200000u }, /* 0.28 SDL misc2:b20 misc3:b21 */
     /* P0.14/P0.15: variante do 3.17; teste real v6 mostrou L4/R4 sem
      * responder e sao os unicos pinos de botao nao lidos (bits 30/31).
      * Habilitados na v7 com pull-up. */
-    { 14, 0x00400000u }, { 15, 0x00800000u }, /* SDL misc4:b22 misc5:b23 */ /* v15: botoes fisicos 3/4 -> joy3/4 */
+    { 14, 0x00400000u }, { 15, 0x00800000u }, /* 0.28 SDL misc4:b22 misc5:b23 */
     /* v22: 16/17/25 fora da tabela: P0.16 e UART RX do chip USB,
        17/25 soltos sem pull-up nem varredura de LED. */
 };
@@ -66,11 +66,19 @@ void g5_touch_parse(const uint8_t buf[5], g5_touch_t *out) {
     uint16_t x = (uint16_t)(buf[2] | (buf[1] << 4));
     uint16_t y = (uint16_t)((buf[3] << 4) | (buf[2] >> 4));
     out->z = buf[4]; out->raw0 = buf[0]; out->raw_ok = true; /* v26 diagnostico */
-    /* 0.27: repouso z 0-8 raw0=0; toque real z=158 raw0=0x23 */
+    /* 0.27: repouso z 0-8 x/y 0 raw0=0; toque real z=158 raw0=0x23.
+       So toque real com z alto e bit0, senao setor nasce preso. */
     out->pressed = (buf[0] & 0x01) && out->z >= 16u; /* 0.38: toque real, repouso z0-8/raw0=0 nao gera fantasma */
-    /* 0.37: saturado raw x>=500 e y>=500 (escala 512/512, B+) */
+    /* 0.30: B+ ainda crashava com x=y=512 na 0.29, que so desmarcava
+       pressed mas ainda gerava relatorio/log nesse estado. Amostra
+       saturada (raw x>=500 e y>=500, escala 512/512) e marcada e
+       ignorada por completo: sem setor, sem coordenada, sem
+       relatorio HID enquanto durar. Causa eletrica nao provada. */
     out->saturated = (x >= 500u && y >= 500u);
-    if (out->saturated) { out->pressed = false; out->x = 0; out->y = 0; return; }
+    if (out->saturated) {
+        out->pressed = false; out->x = 0; out->y = 0;
+        return;
+    }
     if (x < 12) x = 12;
     if (x > 500) x = 500;
     if (y < 12) y = 12;
@@ -80,10 +88,11 @@ void g5_touch_parse(const uint8_t buf[5], g5_touch_t *out) {
 }
 
 void g5_zones_init_default(g5_zones_t *z) {
-    z->zone[0] = (g5_zone_t){406, 340, G5_ZONE_RADIUS_DEFAULT}; /* A v15 */
-    z->zone[1] = (g5_zone_t){456, 330, G5_ZONE_RADIUS_DEFAULT}; /* B v15 */
-    z->zone[2] = (g5_zone_t){424, 326, G5_ZONE_RADIUS_DEFAULT}; /* X v15 */
-    z->zone[3] = (g5_zone_t){416, 376, G5_ZONE_RADIUS_DEFAULT}; /* Y v15 */
+    /* 0.33: centros/raio exatamente da v15 exata, sem areas novas. */
+    z->zone[0] = (g5_zone_t){406, 340, G5_ZONE_RADIUS_DEFAULT}; /* A */
+    z->zone[1] = (g5_zone_t){456, 330, G5_ZONE_RADIUS_DEFAULT}; /* B */
+    z->zone[2] = (g5_zone_t){424, 326, G5_ZONE_RADIUS_DEFAULT}; /* X */
+    z->zone[3] = (g5_zone_t){416, 376, G5_ZONE_RADIUS_DEFAULT}; /* Y */
     z->latched = G5_ZONE_NONE;
 }
 
@@ -118,7 +127,7 @@ uint32_t g5_zone_button_mask(g5_zone_id_t id) {
         /* SDL oficial do G5 (Windows): a:b16 b:b19 x:b17 y:b18 e
            misc2..5:b20..23 (zonas do trackpad); Linux: a:b0 b:b1
            x:b3 y:b4. Gerar os dois conjuntos fecha os dois. */
-        case G5_ZONE_A: return (1u<<16); /* 0.38 SDL a:b16, um botao so */ /* exatamente v15 */
+        case G5_ZONE_A: return (1u<<16); /* 0.38 SDL a:b16, um botao so */
         case G5_ZONE_B: return (1u<<19); /* 0.38 SDL b:b19 */
         case G5_ZONE_X: return (1u<<17); /* 0.38 SDL x:b17 */
         case G5_ZONE_Y: return (1u<<18); /* 0.38 SDL y:b18 */
@@ -188,7 +197,7 @@ uint32_t g5_virtual_button_mask(uint16_t v) {
     if (v & 0x0200u) m |= (1u << 12); /* mode -> home */
     if (v & 0x0004u) m |= (1u << 24); /* SDL paddle2:b24 (L4) */
     if (v & 0x0008u) m |= (1u << 25); /* SDL paddle1:b25 (R4) */
-    /* 0.37: cada bit virtual restante num bit distinto, sem colidir
+    /* 0.28: cada bit virtual restante num bit distinto, sem colidir
        bateria/turbo em 15 nem mode/mouse em 16 (teste 0.27). O numero
        que acender identifica o botao; log tipo13 confirma o estado. */
     if (v & 0x0100u) m |= (1u << 26); /* SDL paddle4:b26 */
@@ -203,6 +212,48 @@ uint32_t g5_virtual_button_mask(uint16_t v) {
     return m;
 }
 
+uint16_t g5_battery_trimmed_mean(const uint16_t samples[8]) {
+    uint16_t s[8];
+    for (int i = 0; i < 8; i++) s[i] = samples[i];
+    for (int i = 1; i < 8; i++) { /* insertion sort, 8 elementos */
+        uint16_t v = s[i]; int j = i - 1;
+        while (j >= 0 && s[j] > v) { s[j + 1] = s[j]; j--; }
+        s[j + 1] = v;
+    }
+    uint32_t sum = 0;
+    for (int i = 1; i < 7; i++) sum += s[i]; /* descarta min/max */
+    return (uint16_t)((sum + 3u) / 6u);
+}
+uint8_t g5_battery_percent_from_raw(uint16_t raw) {
+    /* Trechos (raw, %): curva LiPo tipica mapeada pelo divisor
+       provisorio de g5_config.h; interpolar linear entre pontos. */
+    /* 0.45 CALIBRACAO_045: ponto (552, 65) medido no log da
+       0.44 carregando; demais pontos da curva LiPo/divisor 1/2. */
+    static const uint16_t pts_raw[8] = {
+        G5_BATT_RAW_EMPTY, 512u, 526u, 540u,
+        G5_BATT_CAL_RAW_CHARGING, 575u, 590u, G5_BATT_RAW_FULL };
+    static const uint8_t pts_pct[8] = {
+        0u, 10u, 25u, 50u, G5_BATT_CAL_PCT_CHARGING, 85u, 95u, 100u };
+    if (raw <= pts_raw[0]) return 0u;
+    if (raw >= pts_raw[7]) return 100u;
+    for (int i = 1; i < 8; i++) {
+        if (raw <= pts_raw[i]) {
+            uint32_t span = (uint32_t)(pts_raw[i] - pts_raw[i - 1]);
+            uint32_t off = (uint32_t)(raw - pts_raw[i - 1]);
+            uint32_t pct = pts_pct[i - 1] +
+                (off * (uint32_t)(pts_pct[i] - pts_pct[i - 1]) + span / 2u) / span;
+            return (uint8_t)(pct > 100u ? 100u : pct);
+        }
+    }
+    return 100u;
+}
+uint8_t g5_battery_led_mask(uint8_t percent, bool blink_phase) {
+    if (percent >= 75u) return 0x0Fu;
+    if (percent >= 50u) return 0x07u;
+    if (percent >= 25u) return 0x03u;
+    if (percent > G5_BATT_DFU_MIN_PERCENT) return 0x01u;
+    return blink_phase ? 0x01u : 0x00u; /* critico: 1o LED piscando */
+}
 bool g5_charge_update(g5_charge_t *c, bool pin_high) {
     if (pin_high) {
         c->low_count = 0;

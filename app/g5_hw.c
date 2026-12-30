@@ -38,7 +38,7 @@ void g5_hw_init(void) {
     pin_cfg(G5_PIN_TOUCH_SCL, CNF_OUTPUT);
     GPIO_OUTSET = (1u << G5_PIN_TOUCH_SCL);
     pin_cfg(G5_PIN_CHARGE, CNF_INPUT_NOPULL);
-    /* v25: inicializacao do chip USB igual ao original 3.17
+    /* v23: inicializacao do chip USB igual ao original 3.17
        (rotina 0x2cdc0): P0.00 saida ALTA, P0.01 saida BAIXA,
        depois delay de 5000 us. Na v22 os dois ficavam entrada
        sem pull e o chip USB nao falava (0 bytes UART no log).
@@ -52,14 +52,15 @@ void g5_hw_init(void) {
     /* v22: sem varredura de LEDs e sem pull-up em 16/17/25.
        P0.16 vira UART RX (entrada sem pull, init apos o SD);
        17/25 ficam soltos no estado de reset. */
-    pin_cfg(16, CNF_INPUT_PULLUP);
-    pin_cfg(25, CNF_INPUT_NOPULL); /* 0.37 B+: suspeito nunca dirigido */ /* v25: RX com pull-up, PIN_CNF=12 como o original apos app_uart_init */
+    pin_cfg(16, CNF_INPUT_PULLUP); /* v23: RX com pull-up, PIN_CNF=12 como o original apos app_uart_init */
+    pin_cfg(25, CNF_INPUT_NOPULL); /* 0.29 B+: pino suspeito nunca dirigido */
     pin_cfg(21, (1u<<1)); /* 0.39 B+: P0.21 desconectado, sem pull, sem sense: botao fora do circuito do MCU; B+ vem da assinatura saturada do trackpad */
     /* LEDs: so configura se o pino ja tiver sido coletado */
     pin_cfg(G5_PIN_LED_0, CNF_OUTPUT); pin_cfg(G5_PIN_LED_1, CNF_OUTPUT);
     pin_cfg(G5_PIN_LED_2, CNF_OUTPUT); pin_cfg(G5_PIN_LED_3, CNF_OUTPUT);
     /* Pinos analogicos do stick: buffer de entrada digital desligado */
     pin_cfg(2, (1u<<1)); pin_cfg(3, (1u<<1));
+    pin_cfg(31, (1u<<1)); /* 0.43: VBAT AIN7, buffer digital desligado */
     /* SAADC: inicializacao minima, canais sob demanda em g5_hw_saadc_read */
     REG32(0x40007000 + 0x500) = 1; /* SAADC ENABLE */
 }
@@ -135,13 +136,14 @@ bool g5_hw_touch_read(g5_touch_t *out) {
         g5_touch_parse(buf, out);
         return true;
     }
-    out->pressed = false; out->saturated = false; out->x = out->y = 256; out->z = 0; out->raw0 = 0; out->raw_ok = false; /* v26/0.37 */
+    /* (delay entre tentativas fica no proximo scan de 8 ms) */
+    out->pressed = false; out->saturated = false; out->x = out->y = 256; out->z = 0; out->raw0 = 0; out->raw_ok = false; /* v26/0.30 */
     return false;
 }
 
 /* SAADC leitura unica (canal 0..7). Configuracao simples; calibracao e
  * limiares de bateria vem da coleta pendente. */
-uint16_t g5_hw_saadc_read(uint8_t channel) {
+static uint16_t saadc_read_cfg(uint8_t channel, uint32_t config) {
     if (channel > 7) return 0;
     /* Um canal por vez: com varios canais habilitados o SAADC amostra
      * todos em ordem e, com MAXCNT=1, so o primeiro resultado entra no
@@ -150,10 +152,7 @@ uint16_t g5_hw_saadc_read(uint8_t channel) {
         volatile uint32_t *c = (volatile uint32_t *)(0x40007000 + 0x510 + i*0x10);
         c[0] = (i == channel) ? (uint32_t)(channel + 1) : 0; /* PSELP */
         c[1] = 0;                                            /* PSELN=NC */
-        /* CONFIG: GAIN bits 8-10 =1/4 (2), REFSEL bit 12 =VDD/4
-         * (fundo de escala = VDD), TACQ bits 16-18 =10us (2),
-         * MODE bit 20 =0 (single-ended). */
-        c[2] = (2u<<8) | (1u<<12) | (2u<<16);
+        c[2] = (i == channel) ? config : 0;
         c[3] = 0;
     }
     REG32(0x40007000 + 0x500) = 1;   /* 0.39: SAADC liga so p/ ler */
@@ -183,6 +182,63 @@ uint16_t g5_hw_saadc_read(uint8_t channel) {
     if (result < 0) return 0;
     return result > 1023 ? 1023 : (uint16_t)result;
 }
+uint16_t g5_hw_saadc_read(uint8_t channel) {
+    /* Analogico como sempre: GAIN 1/4 (2), REFSEL VDD/4 (fundo de
+       escala = VDD), TACQ 10 us (2), single-ended. */
+    return saadc_read_cfg(channel, (2u<<8) | (1u<<12) | (2u<<16));
+}
+uint16_t g5_hw_saadc_read_vbat(void) {
+    /* 0.43 VBAT: GAIN 1/6 (0), REFSEL interna 0,6 V (fundo de
+       escala 3,6 V no pino, absoluto, nao depende do VDD),
+       TACQ 40 us (5) p/ divisor de alta impedancia. */
+    return saadc_read_cfg(G5_SAADC_CH_VBAT, (5u<<16));
+}
+void g5_hw_saadc_burst(uint8_t channel, bool vdd_ref, uint16_t samples[8]) {
+    /* 0.44: a 0.43 ligava/desligava o SAADC a cada uma das 8
+       amostras, sem calibracao de offset e alternando referencia
+       (analogico VDD/4 x bateria interna) a cada segundo: a
+       primeira amostra apos ligar/trocar referencia nao e
+       confiavel. Aqui: configura uma vez, calibra o offset,
+       descarta as 2 primeiras e colhe 8 com o SAADC ligado. */
+    uint32_t config = vdd_ref ? ((2u<<8) | (1u<<12) | (5u<<16)) : (5u<<16);
+    for (int i = 0; i < 8; i++) {
+        volatile uint32_t *c = (volatile uint32_t *)(0x40007000 + 0x510 + i*0x10);
+        c[0] = (i == channel) ? (uint32_t)(channel + 1) : 0;
+        c[1] = 0;
+        c[2] = (i == channel) ? config : 0;
+        c[3] = 0;
+    }
+    REG32(0x40007000 + 0x500) = 1;   /* ENABLE */
+    REG32(0x40007000 + 0x5F0) = 1;   /* RESOLUTION 10 bits */
+    static int16_t result;
+    result = 0;
+    REG32(0x40007000 + 0x62C) = (uint32_t)&result;
+    REG32(0x40007000 + 0x630) = 1;
+    REG32(0x40007000 + 0x110) = 0;   /* EVENTS_CALIBRATEDONE */
+    REG32(0x40007000 + 0x00C) = 1;   /* TASKS_CALIBRATEOFFSET */
+    uint32_t guard = 100000;
+    while (!REG32(0x40007000 + 0x110) && guard--) { }
+    for (int i = 0; i < 10; i++) {
+        REG32(0x40007000 + 0x100) = 0;
+        REG32(0x40007000 + 0x104) = 0;
+        REG32(0x40007000 + 0x114) = 0;
+        REG32(0x40007000 + 0x000) = 1;   /* TASKS_START */
+        guard = 100000;
+        while (!REG32(0x40007000 + 0x100) && guard--) { }
+        REG32(0x40007000 + 0x004) = 1;   /* TASKS_SAMPLE */
+        guard = 100000;
+        while (!REG32(0x40007000 + 0x104) && guard--) { }
+        REG32(0x40007000 + 0x008) = 1;   /* TASKS_STOP */
+        guard = 100000;
+        while (!REG32(0x40007000 + 0x114) && guard--) { }
+        if (i >= 2) {
+            int16_t r = result;
+            samples[i-2] = r < 0 ? 0 : (r > 1023 ? 1023 : (uint16_t)r);
+        }
+    }
+    REG32(0x40007000 + 0x500) = 0;   /* ENABLE off */
+}
+
 
 /* v22: UART0 so escuta no P0.16 (linha do chip USB), 115200 8N1.
  * TX/RTS/CTS desconectados (0xFFFFFFFF): nada e dirigido para fora.
@@ -210,10 +266,10 @@ void UARTE0_UART0_IRQHandler(void) {
     }
 }
 void g5_hw_uart_rx_init(void) {
-    pin_cfg(16, CNF_INPUT_PULLUP); /* v25: pull-up no RX como o original */
+    pin_cfg(16, CNF_INPUT_PULLUP); /* v23: pull-up no RX como o original */
     REG32(UART0_BASE + 0x500) = 0;            /* ENABLE off p/ configurar */
     REG32(UART0_BASE + 0x508) = 0xFFFFFFFFu;  /* PSELRTS desconectado */
-    REG32(UART0_BASE + 0x50C) = 17u;          /* v25: PSELTXD=P0.17, TX ligado em idle alto como no app_uart_init original; nenhum byte e enviado */
+    REG32(UART0_BASE + 0x50C) = 17u;          /* v23: PSELTXD=P0.17, TX ligado em idle alto como no app_uart_init original; nenhum byte e enviado */
     REG32(UART0_BASE + 0x510) = 0xFFFFFFFFu;  /* PSELCTS desconectado */
     REG32(UART0_BASE + 0x514) = 16u;          /* PSELRXD = P0.16 */
     REG32(UART0_BASE + 0x524) = 0x01D7E000u;  /* BAUDRATE 115200 */
@@ -226,7 +282,7 @@ void g5_hw_uart_rx_init(void) {
     REG32(0xE000E100u) = (1u<<2);             /* NVIC ISER IRQ2 */
     REG32(UART0_BASE + 0x500) = 4u;           /* ENABLE UART */
     REG32(UART0_BASE + 0x000) = 1u;           /* TASKS_STARTRX */
-    REG32(UART0_BASE + 0x008) = 1u;           /* v25: TASKS_STARTTX, so idle alto, sem enviar byte */
+    REG32(UART0_BASE + 0x008) = 1u;           /* v23: TASKS_STARTTX, so idle alto, sem enviar byte */
 }
 unsigned g5_hw_uart_rx_read(uint8_t *buf, unsigned max) {
     unsigned n = 0;
@@ -237,7 +293,7 @@ unsigned g5_hw_uart_rx_read(uint8_t *buf, unsigned max) {
     return n;
 }
 
-/* v25: frame periodico do original (3.10 0x26762, 3.30 0x275e0):
+/* v23: frame periodico do original (3.10 0x26762, 3.30 0x275e0):
  * A6 6A 02 [LED] [estado] [CRC8], a cada 100 ticks (~100 ms),
  * exceto modo 5. LED=0 e estado=0x10 (BLE) aqui; CRC8 polinomio
  * refletido 0x8C so sobre o payload: crc(00,10)=0x9D. Sem este
@@ -245,21 +301,112 @@ unsigned g5_hw_uart_rx_read(uint8_t *buf, unsigned max) {
  * TXDRDY com teto, 6 bytes a 115200 = ~0,5 ms. */
 void g5_hw_usb_a6_periodic(void) { g5_hw_usb_a6_periodic_led(0u); }
 void g5_hw_usb_a6_periodic_led(uint8_t led) {
-    uint8_t payload[2] = {led, 0x10u}; uint8_t crc = 0;
-    for (unsigned i = 0; i < 2u; i++) { crc ^= payload[i];
-        for (int b = 0; b < 8; b++) crc = (crc & 1u) ? (uint8_t)((crc >> 1) ^ 0x8Cu) : (uint8_t)(crc >> 1); }
+    /* 0.29: LED byte variavel; CRC8 refletido 0x8C sobre [LED,0x10].
+       Home acende o 4o LED (bit3) enquanto apertado; os demais LEDs
+       seguem como o chip USB ja fazia nos botoes (teste 0.28). */
+    uint8_t payload[2] = {led, 0x10u};
+    uint8_t crc = 0;
+    for (unsigned i = 0; i < 2u; i++) {
+        crc ^= payload[i];
+        for (int b = 0; b < 8; b++)
+            crc = (crc & 1u) ? (uint8_t)((crc >> 1) ^ 0x8Cu) : (uint8_t)(crc >> 1);
+    }
     uint8_t frame[6] = {0xA6u, 0x6Au, 0x02u, led, 0x10u, crc};
     for (unsigned i = 0; i < sizeof(frame); i++) {
-        REG32(UART0_BASE + 0x11C) = 0; REG32(UART0_BASE + 0x51C) = frame[i];
-        uint32_t guard = 200000; while (!REG32(UART0_BASE + 0x11C) && guard--) { } }
+        REG32(UART0_BASE + 0x11C) = 0;        /* EVENTS_TXDRDY */
+        REG32(UART0_BASE + 0x51C) = frame[i]; /* TXD */
+        uint32_t guard = 200000;
+        while (!REG32(UART0_BASE + 0x11C) && guard--) { }
+    }
 }
 
 /* 0.37: segurar Home desliga, sequencia do original: frame A6
    LED=0 3x, P0.00 alto, delay, P0.01 alto, P0.30 clear+entrada. */
-void g5_hw_power_off(void) {
+void g5_hw_power_off(void) { /* 0.46 DESLIGA_SEM_TRAVA_046 */
     for (int i=0;i<3;i++) { g5_hw_usb_a6_periodic_led(0u); g5_hw_delay_us(10000); }
+    /* Espera soltar o Home: com sense de nivel baixo configurado
+       abaixo, Home ainda apertado acordaria na hora. */
+    while (!(GPIO_IN & (1u<<28))) { g5_hw_delay_us(1000); }
     GPIO_OUTSET=(1u<<0); pin_cfg(0,CNF_OUTPUT); g5_hw_delay_us(5000);
     GPIO_OUTSET=(1u<<1); pin_cfg(1,CNF_OUTPUT); g5_hw_delay_us(5000);
     GPIO_OUTCLR=(1u<<G5_PIN_POWER_HOLD); pin_cfg(G5_PIN_POWER_HOLD,CNF_INPUT_NOPULL);
+    g5_hw_delay_us(100000);
+    /* Se a trava cortou a energia, nem chega aqui. Se nao cortou
+       (cabo plugado/latch), antes ficava preso no wfi e so o
+       reset religava. Agora: SYSTEMOFF de verdade, acordando
+       ao apertar o Home (P0.28 entrada pull-up, sense baixo). */
+    pin_cfg(28, CNF_INPUT_PULLUP | (3u<<16));
+    REG32(0x50000520) = 0xFFFFFFFFu; /* GPIO LATCH: limpa detect */
+    REG32(0x40000500) = 1u;          /* POWER SYSTEMOFF */
     for (;;) { __asm volatile("wfi"); }
+}
+
+/* 0.47 LIGA_TOQUE_LONGO_047 + CARREGA_DESLIGADO_047:
+   Portao de boot, chamado no inicio do main antes de BLE/log.
+   - Reset de software/pin/watchdog (DFU, troca de modo, reset):
+     liga normal, sem exigir toque (senao a atualizacao por DFU
+     cairia no modo so-carrega e nao reconectaria p/ ler o log).
+   - Acordou do SYSTEMOFF pelo Home ou ligou frio apertando o
+     Home: so liga de verdade com toque LONGO de 2 s. Pique
+     curto solta e volta a desligar (SYSTEMOFF, sense no Home).
+   - Plugou o carregador desligado (frio ou VBUS): NAO liga.
+     Fica so carregando, sem anunciar BLE, 1o LED do topo
+     piscando devagar via frame A6; toque longo no Home liga;
+     desplugar por 1 s desliga de vez.
+   Pino de carga P0.29 alto = carregando (provado no log 0.44/45).
+   A trava P0.30 ja foi afirmada no main; sem ela o toque longo
+   nao teria energia p/ ser medido. */
+static bool gate_home(void) { return !(GPIO_IN & (1u << 28)); }
+static bool gate_charge(void) { return (GPIO_IN >> G5_PIN_CHARGE) & 1u; }
+static void gate_charge_led_init(void) {
+    /* chip USB igual ao g5_hw_init + UART TX p/ frame A6 do LED */
+    GPIO_OUTSET = (1u << 0); pin_cfg(0, CNF_OUTPUT);
+    GPIO_OUTCLR = (1u << 1); pin_cfg(1, CNF_OUTPUT);
+    g5_hw_delay_us(5000);
+    pin_cfg(16, CNF_INPUT_PULLUP);
+    REG32(UART0_BASE + 0x500) = 0;
+    REG32(UART0_BASE + 0x508) = 0xFFFFFFFFu;
+    REG32(UART0_BASE + 0x50C) = 17u;
+    REG32(UART0_BASE + 0x510) = 0xFFFFFFFFu;
+    REG32(UART0_BASE + 0x514) = 16u;
+    REG32(UART0_BASE + 0x524) = 0x01D7E000u;
+    REG32(UART0_BASE + 0x56C) = 0u;
+    REG32(UART0_BASE + 0x500) = 4u;
+    REG32(UART0_BASE + 0x008) = 1u; /* STARTTX */
+}
+void g5_hw_boot_gate(void) {
+    uint32_t rr = REG32(0x40000400u); /* POWER RESETREAS */
+    if (rr & ((1u<<0) | (1u<<1) | (1u<<2) | (1u<<3))) return;
+    pin_cfg(28, CNF_INPUT_PULLUP);
+    pin_cfg(G5_PIN_CHARGE, CNF_INPUT_NOPULL);
+    g5_hw_delay_us(5000);
+    uint32_t home_ms = 0, idle_ms = 0, unplug_ms = 0, tick_ms = 0;
+    bool charge_only = false, led_init = false;
+    for (;;) {
+        bool home = gate_home();
+        bool charging = gate_charge();
+        if (home) {
+            idle_ms = 0;
+            home_ms += 10u;
+            if (home_ms >= 2000u) return; /* toque longo: liga */
+        } else {
+            if (home_ms > 0u && !charging && !charge_only)
+                g5_hw_power_off(); /* pique curto: nao liga */
+            home_ms = 0;
+            if (charging) {
+                charge_only = true; idle_ms = 0; unplug_ms = 0;
+            } else if (charge_only) {
+                unplug_ms += 10u;
+                if (unplug_ms >= 1000u) g5_hw_power_off();
+            } else {
+                idle_ms += 10u;
+                if (idle_ms >= 300u) g5_hw_power_off();
+            }
+        }
+        if (charge_only && !led_init) { gate_charge_led_init(); led_init = true; }
+        if (charge_only && (tick_ms % 100u) == 0u)
+            g5_hw_usb_a6_periodic_led(((tick_ms / 1000u) % 2u) ? 0x01u : 0x00u);
+        tick_ms += 10u;
+        g5_hw_delay_us(10000);
+    }
 }

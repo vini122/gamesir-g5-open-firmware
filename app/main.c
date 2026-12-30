@@ -643,6 +643,69 @@ BLE_HIDS_DEF(m_hids, NRF_SDH_BLE_TOTAL_LINK_COUNT, 16, 8); /* 0.41: maior entrad
 BLE_BAS_DEF(m_bas);
 APP_TIMER_DEF(m_scan_timer_id);
 static g5_zones_t m_zones; static g5_charge_t m_charge; static uint8_t m_last_report[16]; static uint8_t m_last_len; static bool m_have_last; /* 0.41: relatorio por modo */
+/* 0.43: bateria real. Amostra lenta (1x/s no scan, longe do
+   saturado do B+): 8 leituras do AIN7, media central, EMA leve
+   sobre o bruto. BAS so atualiza quando a porcentagem muda.
+   Log tipo 10 (calibracao/polaridade): pin = percent/4,
+   tick_field = raw_filtrado[0:10] | pino29_cru<<10 |
+   charging_debounce<<11 | percent<<12. Grava na 1a leitura e
+   quando bruto muda >=4, porcentagem muda ou pino29 muda;
+   sem inundar a flash. LEDs de nivel nos bits0..3 do A6 por
+   5 s apos o gradiente de boot e ao plugar/desplugar (pino29
+   muda), sem brigar o tempo todo com a indicacao do chip USB. */
+static uint16_t m_batt_raw;
+static uint8_t m_batt_percent = 100u;
+static bool m_batt_valid;
+static uint32_t m_batt_led_until = 1125u; /* gradiente 500 + 5 s */
+static void g5_battery_sample(bool log_it, bool update_bas) {
+    /* BATERIA_CAL_045: canal fechado pelo log da 0.44: AIN7 com
+       referencia interna, raw 552 carregando = 65%. So esse burst
+       a cada segundo (sem varrer AIN5/AIN6/AIN7_VDD). BAS real:
+       atualiza em toda amostra valida e ao conectar, nao so
+       quando a pct muda (na 0.44 o BAS leu 100% com pct 65 no
+       log). Log tipo 8 sub0 = AIN7_INT, sub1 = pct aplicada no
+       BAS (plausivel=1 se ble_bas_battery_level_update == 0).
+       Leitura implausivel mantem a ultima valida, sem BAS 0%. */
+    uint16_t samples[8];
+    g5_hw_saadc_burst(G5_SAADC_CH_VBAT, false, samples);
+    uint16_t raw = g5_battery_trimmed_mean(samples); /* AIN7_INT */
+    bool plausivel = raw >= G5_BATT_RAW_PLAUSIBLE_MIN &&
+                     raw <= G5_BATT_RAW_PLAUSIBLE_MAX;
+    uint16_t filt = plausivel ? (m_batt_valid ?
+        (uint16_t)(((uint32_t)m_batt_raw * 3u + raw + 2u) / 4u) : raw)
+        : m_batt_raw;
+    uint8_t pct = plausivel ? g5_battery_percent_from_raw(filt) : m_batt_percent;
+    bool pin = g5_hw_charge_pin();
+    uint32_t bas_err = 0;
+    if (plausivel) {
+        m_batt_raw = filt; m_batt_percent = pct; m_batt_valid = true;
+        if (update_bas)
+            bas_err = ble_bas_battery_level_update(&m_bas, pct, m_conn_handle);
+    }
+    static bool logged_once;
+    static uint16_t last_raw;
+    static uint8_t last_logged_pct;
+    static bool last_logged_pin;
+    int d = (int)raw - (int)last_raw; if (d < 0) d = -d;
+    bool mudou = !logged_once || pct != last_logged_pct ||
+                 pin != last_logged_pin || d >= 4;
+    if (log_it && mudou) {
+        if (logged_once && pin != last_logged_pin)
+            m_batt_led_until = m_scan_tick + 625u;
+        logged_once = true; last_raw = raw;
+        last_logged_pct = pct; last_logged_pin = pin;
+        g5_log_queue_raw_pin(8u, 0u,
+            (uint32_t)raw | (pin ? (1u << 10) : 0u) |
+            (m_charge.charging ? (1u << 11) : 0u) |
+            ((uint32_t)pct << 12) | (plausivel ? (1u << 19) : 0u));
+        g5_log_queue_raw_pin(8u, 1u,
+            (uint32_t)pct | (pin ? (1u << 10) : 0u) |
+            (m_charge.charging ? (1u << 11) : 0u) |
+            ((uint32_t)pct << 12) |
+            ((plausivel && bas_err == 0u) ? (1u << 19) : 0u));
+    }
+}
+
 
 /**@brief Handler for shutdown preparation.
  *
@@ -659,6 +722,23 @@ static bool app_shutdown_handler(nrf_pwr_mgmt_evt_t event)
     switch (event)
     {
         case NRF_PWR_MGMT_EVT_PREPARE_DFU:
+            /* 0.43: DFU com bateria critica e sem carga espera
+               (power manager pergunta de novo a cada 1 s): plugar
+               o cabo libera; segurar o botao fisico 4 (P0.15)
+               forca, p/ calibracao provisoria errada nunca travar
+               a atualizacao que corrigiria ela. */
+            if (m_batt_valid && m_batt_percent <= G5_BATT_DFU_MIN_PERCENT &&
+                !m_charge.charging && (g5_hw_gpio_in() & (1u << 15))) {
+                static bool dfu_low_logged;
+                if (!dfu_low_logged) {
+                    dfu_low_logged = true;
+                    g5_log_queue_raw_pin(8u, 0u,
+                        (uint32_t)m_batt_raw | (g5_hw_charge_pin() ? (1u << 10) : 0u) |
+                        ((uint32_t)m_batt_percent << 12) | (1u << 19));
+                }
+                NRF_LOG_WARNING("DFU adiado: bateria %u%% sem carga", m_batt_percent);
+                return false;
+            }
             NRF_LOG_INFO("Power management wants to reset to DFU mode.");
             // YOUR_JOB: Get ready to reset into DFU mode
             //
@@ -875,7 +955,12 @@ static void scan_timeout_handler(void * p_context)
         if (m_ble_connected || m_mode_pending || !m_bond_done) no_conn_hold = 0; /* 0.42 */
         else if (++no_conn_hold >= 3750u) g5_hw_power_off(); }
       g5_mode_persist_pump(); g5_bond_pump(); } /* 0.42 */
-    /* 0.37 B+ prioridade + sem fantasma: ler trackpad em TODA varredura, nunca pular I2C; saturado solta zona e relatorio neutro e enviado. */
+    /* 0.35 B+ prioridade + sem fantasma: ler o trackpad em TODA
+       varredura de 8 ms, como a v15; nunca pular I2C. Amostra
+       saturada 512,512 (B+) so e ignorada na decisao e solta a
+       zona (relatorio neutro e enviado, para o clique nao ficar
+       preso/fantasma). P0.30 reafirmado acima, A6/LED e UART
+       seguem no ritmo normal. Causa eletrica segue nao provada. */
     g5_touch_t touch; g5_hw_touch_read(&touch);
     /* 0.39 B+ de fato: apertar B+ produz assinatura saturada
        (x/y no teto, z=158, raw0=0x23 nos logs) e derrubava o
@@ -896,7 +981,7 @@ static void scan_timeout_handler(void * p_context)
         if (unsat_count < 2u) unsat_count++;
         if (unsat_count >= 2u) bplus_held = false;
     }
-    g5_zone_id_t zone = g5_zones_update(&m_zones, &touch); /* 0.37 */
+    g5_zone_id_t zone = g5_zones_update(&m_zones, &touch); /* 0.35 saturado limpa latch */
     (void)g5_charge_update(&m_charge, g5_hw_charge_pin());
     g5_report_state_t st;
     /* v7: filtro do analogico (media movel + histerese) */
@@ -909,50 +994,63 @@ static void scan_timeout_handler(void * p_context)
        zone continua calculada so p/ registrar no log. */
     st.touch_x = (touch.pressed && zone != G5_ZONE_NONE) ? g5_touch_to_report_byte(touch.x) : 128; /* 0.38 sem fantasma */
     st.touch_y = (touch.pressed && zone != G5_ZONE_NONE) ? g5_touch_to_report_byte(touch.y) : 128;
+    /* 0.27: setores de volta, um botao so, toque real z>=32. */
     st.buttons = g5_scan_buttons(gpio) | g5_zone_button_mask(zone) | (bplus_held ? (1u<<27) : 0u); /* 0.39 B+ joy28 */
-    if (m_mode_combo_active) st.buttons &= ~((1u<<12)|(0xFu<<20)); /* 0.41: combo nao vaza p/ o host */ /* 0.27 setores */
+    if (m_mode_combo_active) st.buttons &= ~((1u<<12)|(0xFu<<20)); /* 0.41: combo nao vaza p/ o host */
     /* v10 log persistente: transicoes de pinos monitorados com
        debounce de 2 varreduras (16 ms); estado inicial e linha de
        base (pino preso nao vira press). 16/17/25 so apos varredura
        de LEDs (antes sao saidas). Zona/carga tambem registram. */
     m_scan_tick++;
-    /* 0.41: sequencia de cores ao ligar com transicao fluida
-       (gradiente arco-iris por PWM temporal nos canais digitais
-       G=bit4, B=bit5, R=bit6; duty 0..3, periodo 4 ticks=32 ms,
-       A6 a cada tick so durante a sequencia), terminando na cor
-       do modo: padrao ROXO (R+B=0x60), PS4 AZUL (0x20), Xbox
+    /* 0.43: bateria 1x/s, nunca no saturado do B+ nem logo apos ele */
+    if (m_scan_tick >= 125u && (m_scan_tick % 125u) == 0u &&
+        !touch.saturated && (m_scan_tick - sat_last_tick) > 125u)
+        g5_battery_sample(true, true);
+    /* 0.46 GRADIENTE_FLUIDO_046: sequencia de cores ao ligar
+       (arco-iris R->amarelo->G->ciano->B e fade p/ a cor do
+       modo em 500 ticks = 4 s). O duty antigo 0..3 com periodo
+       de 4 ticks (32 ms) quantizava a transicao em 4 degraus e
+       piscava; agora duty 0..16 interpolado a cada tick e
+       sigma-delta por canal, que espalha os pulsos no tempo
+       (sem periodo fixo de PWM), A6 a cada tick so durante a
+       sequencia. Termina na cor do modo: padrao CIANO
+       (G+B=0x30) 0.46 PADRAO_CIANO_046, PS4 AZUL (0x20), Xbox
        VERDE (0x10). Na fila ate terminar mesmo se conectar no
        meio; ao terminar, conectado = cor do modo fixa,
        desconectado = cor do modo piscando (0,5 s), inclusive
        apos desconexao rapida: m_ble_connected limpa no evento.
        Sem conexao por 30 s o controle desliga sozinho. */
-    if (m_scan_tick < 350u || (m_scan_tick % 13u) == 0u)
+    if (m_scan_tick < 500u || (m_scan_tick % 13u) == 0u)
         {
           uint8_t led;
           uint8_t cor_modo = (m_mode == G5_MODE_PS4) ? 0x20u :
-                             (m_mode == G5_MODE_XBOX) ? 0x10u : 0x60u;
-          if (m_scan_tick < 350u) {
-              static const uint8_t kf[4][3] = {{3,0,0},{3,3,0},{0,3,0},{0,3,3}}; /* R,G,B */
-              uint8_t fim[3] = { (uint8_t)((cor_modo & 0x40u) ? 3u : 0u),
-                                 (uint8_t)((cor_modo & 0x10u) ? 3u : 0u),
-                                 (uint8_t)((cor_modo & 0x20u) ? 3u : 0u) };
-              uint32_t seg = (m_scan_tick * 4u) / 350u; if (seg > 3u) seg = 3u;
-              uint32_t frac = ((m_scan_tick * 4u) % 350u) * 16u / 350u; /* 0..15 */
+                             (m_mode == G5_MODE_XBOX) ? 0x10u : 0x30u /* 0.46 ciano */;
+          if (m_scan_tick < 500u) {
+              static const uint8_t kf[5][3] = {{16,0,0},{16,16,0},{0,16,0},{0,16,16},{0,0,16}}; /* R,G,B */
+              static uint8_t acc[3]; /* sigma-delta por canal */
+              uint8_t fim[3] = { (uint8_t)((cor_modo & 0x40u) ? 16u : 0u),
+                                 (uint8_t)((cor_modo & 0x10u) ? 16u : 0u),
+                                 (uint8_t)((cor_modo & 0x20u) ? 16u : 0u) };
+              uint32_t pos = m_scan_tick * 5u; /* 5 segmentos em 500 ticks */
+              uint32_t seg = pos / 500u; if (seg > 4u) seg = 4u;
+              uint32_t rem = pos % 500u; /* 0..499 dentro do segmento */
               const uint8_t *pa = kf[seg];
-              const uint8_t *pb = (seg < 3u) ? kf[seg + 1u] : fim;
-              uint8_t duty[3];
-              for (int c = 0; c < 3; c++) {
-                  int a = pa[c], b = pb[c];
-                  duty[c] = (uint8_t)((a * (16 - (int)frac) + b * (int)frac + 8) / 16);
-              }
-              uint32_t pwm = m_scan_tick & 3u;
+              const uint8_t *pb = (seg < 4u) ? kf[seg + 1u] : fim;
               led = 0u;
-              if (pwm < duty[1]) led |= 0x10u; /* verde */
-              if (pwm < duty[2]) led |= 0x20u; /* azul */
-              if (pwm < duty[0]) led |= 0x40u; /* vermelho */
+              for (int c = 0; c < 3; c++) {
+                  uint32_t duty = ((uint32_t)pa[c] * (500u - rem) +
+                                   (uint32_t)pb[c] * rem + 250u) / 500u; /* 0..16 */
+                  acc[c] = (uint8_t)(acc[c] + duty);
+                  if (acc[c] >= 16u) {
+                      acc[c] = (uint8_t)(acc[c] - 16u);
+                      led |= (c == 0) ? 0x40u : (c == 1) ? 0x10u : 0x20u;
+                  }
+              }
           } else {
               led = cor_modo;
               if (!m_ble_connected && ((m_scan_tick / 62u) & 1u)) led = 0u; /* pisca desconectado */
+              if (m_batt_valid && m_scan_tick < m_batt_led_until)
+                  led |= g5_battery_led_mask(m_batt_percent, ((m_scan_tick / 62u) & 1u) == 0u); /* 0.43 nivel */
           }
           if (!(gpio & (1u<<28))) led |= 0x08u; /* Home soma 4o LED */
           g5_hw_usb_a6_periodic_led(led); }
@@ -991,7 +1089,7 @@ static void scan_timeout_handler(void * p_context)
             if (zone != G5_ZONE_NONE) g5_log_queue_rec(4u, (uint8_t)zone);
             log_zone = zone;
         }
-        /* 0.37 sem log periodico no caminho quente */
+        /* 0.35: sem log periodico de toque/heartbeat/snapshot no caminho quente; so transicoes. */
         if (m_charge.charging != log_charge) {
             log_charge = m_charge.charging;
             g5_log_queue_rec(9u, log_charge ? 1u : 0u);
@@ -1023,7 +1121,9 @@ static void scan_timeout_handler(void * p_context)
                     }
                 }
             }
-            (void)usb_last_tick; /* 0.27 clique longo: estado persiste ate proximo frame */
+            /* 0.27 clique longo: estado virtual persiste ate o proximo frame
+               (chip pode so mandar na mudanca); sem timeout de 500 ms. */
+            (void)usb_last_tick;
             st.buttons |= g5_virtual_button_mask(usb_state);
         }
         if (!m_mode_pending && !touch.pressed && zone == G5_ZONE_NONE && !bplus_held && (m_scan_tick - sat_last_tick) > 250u && (m_scan_tick % 125u) == 0u) g5_log_flush(); /* 0.39: flash longe do B+ (2 s) */
@@ -1110,6 +1210,22 @@ static void scan_timeout_handler(void * p_context)
             st.diag_hat = (uint8_t)vals[ph-4u];
         }
     }
+    /* 0.44 INATIVIDADE_3MIN_044: 3 minutos sem atividade desliga. */
+    { static uint32_t idle_hold;
+      int stick_dx = (int)st.stick_x - 128;
+      int stick_dy = (int)st.stick_y - 128;
+      bool activity = st.buttons != 0u || st.hat != 0u ||
+                      touch.pressed || touch.saturated ||
+                      zone != G5_ZONE_NONE || bplus_held ||
+                      m_mode_combo_active ||
+                      stick_dx > G5_INACTIVITY_STICK_DEADZONE ||
+                      stick_dx < -G5_INACTIVITY_STICK_DEADZONE ||
+                      stick_dy > G5_INACTIVITY_STICK_DEADZONE ||
+                      stick_dy < -G5_INACTIVITY_STICK_DEADZONE;
+      if (activity || m_mode_pending || !m_bond_done || m_log_clearing)
+          idle_hold = 0;
+      else if (++idle_hold >= G5_INACTIVITY_OFF_SCANS)
+          g5_hw_power_off(); }
     /* v13: varredura de LEDs removida (16/17/25 nunca acenderam
        v7-v12; dirigir pino desconhecido 90 s/boot so atrapalha o
        teste dos botoes). LED segue p/ foto/continuidade. */
@@ -1435,7 +1551,7 @@ static void services_init(void)
                             (m_mode == G5_MODE_XBOX) ? "Xbox Wireless Controller" : "G5";
         ble_srv_ascii_to_utf8(&dis_init.manufact_name_str, (char*)manuf);
         ble_srv_ascii_to_utf8(&dis_init.model_num_str, (char*)model);
-        ble_srv_ascii_to_utf8(&dis_init.fw_rev_str, (char*)"0.42");
+        ble_srv_ascii_to_utf8(&dis_init.fw_rev_str, (char*)"0.47");
         /* PnP ID por modo: padrao 05AC/057A (sem ele o Windows nao
            cria o HID filho), PS4 054C/09CC, Xbox 045E/0B13. */
         static ble_dis_pnp_id_t pnp_id;
@@ -1450,7 +1566,7 @@ static void services_init(void)
         err_code = ble_dis_init(&dis_init); APP_ERROR_CHECK(err_code);
         ble_bas_init_t bas_init; memset(&bas_init,0,sizeof(bas_init));
         bas_init.evt_handler = NULL; bas_init.support_notification = true;
-        bas_init.p_report_ref = NULL; bas_init.initial_batt_level = 100;
+        bas_init.p_report_ref = NULL; bas_init.initial_batt_level = m_batt_valid ? m_batt_percent : 100; /* 0.43: nasce com a leitura real */
         bas_init.bl_rd_sec = SEC_OPEN; bas_init.bl_cccd_wr_sec = SEC_OPEN;
         bas_init.bl_report_rd_sec = SEC_OPEN;
         err_code = ble_bas_init(&m_bas, &bas_init); APP_ERROR_CHECK(err_code);
@@ -1729,6 +1845,8 @@ static void ble_evt_handler(ble_evt_t const * p_ble_evt, void * p_context)
             g5_log_queue_rec(6u, 0u);
             m_conn_handle = p_ble_evt->evt.gap_evt.conn_handle;
             m_ble_connected = true; /* 0.40 */
+            if (m_batt_valid) /* 0.45: BAS real ao conectar */
+                (void)ble_bas_battery_level_update(&m_bas, m_batt_percent, m_conn_handle);
             err_code = nrf_ble_qwr_conn_handle_assign(&m_qwr, m_conn_handle);
             APP_ERROR_CHECK(err_code);
             break;
@@ -2021,7 +2139,8 @@ int main(void)
 
     /* power_hold_early: P0.30 alto antes de qualquer init (trava de energia) */
     *(volatile uint32_t *)0x50000508u = (1u << 30);
-    *(volatile uint32_t *)(0x50000700u + 4u*30u) = 3u | (3u<<2) | (3u<<8); /* 0.39 B+: trava forte H0H1+pull-up desde a primeira instrucao */ /* v22: PIN_CNF=3 como o original (saida, sem pull, drive padrao) */
+    *(volatile uint32_t *)(0x50000700u + 4u*30u) = 3u | (3u<<2) | (3u<<8); /* 0.39 B+: trava forte H0H1+pull-up desde a primeira instrucao */
+    g5_hw_boot_gate(); /* 0.47: toque longo no Home p/ ligar; plugado desligado so carrega */
     /* v13 CAUSA do direcional baixo/esquerda mortos: P0.09/P0.10 sao
        os pinos NFC do nRF52832. UICR NFCPINS (0x1000120C) bit0:
        0=GPIO, 1=NFC (nrf52_bitfields.h). Flash apagada = 0xFFFFFFFF
@@ -2056,6 +2175,7 @@ int main(void)
     g5_mode_load(); /* 0.41: modo persistido antes de GAP/servicos */
     g5_debug_init();
     g5_hw_init(); g5_zones_init_default(&m_zones);
+    g5_battery_sample(false, false); /* 0.43: 1a leitura antes do BAS */
     timers_init();
     power_management_init();
     buttons_leds_init(&erase_bonds);

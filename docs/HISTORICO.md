@@ -1,6 +1,6 @@
 # Histórico de versões
 
-Resumo do caminho até a 0.42. As versões `v3`–`v15` são da reconstrução
+Resumo do caminho até a 0.47. As versões `v3`–`v15` são da reconstrução
 inicial; de `0.26` em diante, a numeração prematuro atual.
 
 ## Reconstrução (v3–v15)
@@ -49,6 +49,25 @@ inicial; de `0.26` em diante, a numeração prematuro atual.
 - 0.42: endereço BLE e IRK distintos por modo, aplicados pelo Peer
   Manager e conferidos, com bond separado por modo — os três modos
   pareiam no mesmo PC sem excluir um para usar outro.
+
+## Bateria, energia e cores (0.43–0.47)
+
+- 0.43: bateria real — leitura do VBAT AIN7/P0.31 1×/s com filtro de 8
+  amostras, BAS atualizado, LEDs de nível e trava de DFU com bateria
+  crítica. A primeira leitura veio errada (log antigo relido como bateria).
+- 0.44: burst SAADC calibrado e log novo; canal fechado pelo log
+  (AIN7 com referência interna, raw 552 carregando = 65%) e desligar após
+  **3 minutos sem atividade**.
+- 0.45: curva calibrada no ponto medido e BAS real em toda amostra válida
+  e ao conectar — conferido em uso em 75%, sem o 100 fixo.
+- 0.46: modo padrão **ciano** (verde+azul) no lugar do roxo, gradiente de
+  cores fluido ao ligar (duty interpolado com sigma-delta, 4 s) e correção
+  da trava ao desligar: se a energia não corta, entra em SYSTEMOFF e
+  acorda no Home, sem precisar de reset.
+- 0.47: ligar só com **toque longo** no Home (2 s; pique curto não liga) e
+  **carregar desligado sem ligar** — plugar o carregador só carrega, sem
+  anunciar Bluetooth; toque longo liga plugado. Código atual do
+  repositório; a release pronta continua sendo a v0.42.
 
 ## Bootloader
 

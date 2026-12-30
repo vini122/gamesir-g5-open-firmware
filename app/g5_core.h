@@ -33,7 +33,7 @@ typedef struct {
 uint8_t g5_hat_filter_update(g5_hat_filter_t *f, uint32_t gpio_in);
 
 /* ---- Trackpad: parse dos 5 bytes I2C e normalizacao 0..512 */
-typedef struct { bool pressed; bool saturated; uint16_t x, y; uint8_t z; uint8_t raw0; bool raw_ok; } g5_touch_t; /* 0.37 saturated=x=y=512 (B+): amostra ignorada por completo, sem relatorio */
+typedef struct { bool pressed; bool saturated; uint16_t x, y; uint8_t z; uint8_t raw0; bool raw_ok; } g5_touch_t; /* 0.30 saturated=x=y=512 (B+): amostra ignorada por completo, sem relatorio */
 void g5_touch_parse(const uint8_t buf[5], g5_touch_t *out);
 
 /* ---- Zonas A/B/X/Y: centro/raio configuraveis, trava ate soltar */
@@ -112,5 +112,15 @@ uint32_t g5_virtual_button_mask(uint16_t virtual_state);
 /* ---- Carga: debounce igual ao 3.17 (10 ciclos liga, 5 desliga) */
 typedef struct { bool charging; uint8_t high_count, low_count; } g5_charge_t;
 bool g5_charge_update(g5_charge_t *c, bool pin_high);
+
+/* ---- Bateria 0.43: filtro e porcentagem (testavel no PC) ----
+ * Media central de 8 amostras: ordena, descarta min/max e media
+ * as 6 do meio (filtro de 8 do original). Porcentagem por curva
+ * LiPo em trechos sobre o raw do AIN7 (constantes em g5_config.h,
+ * provisorias ate a coleta de calibracao). LEDs do topo em mascara
+ * acumulativa bits0..3; nivel critico pisca o 1o LED. */
+uint16_t g5_battery_trimmed_mean(const uint16_t samples[8]);
+uint8_t g5_battery_percent_from_raw(uint16_t raw);
+uint8_t g5_battery_led_mask(uint8_t percent, bool blink_phase);
 
 #endif

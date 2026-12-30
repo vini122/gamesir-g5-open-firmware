@@ -22,7 +22,39 @@
  * Polaridade de Y ainda a confirmar no teste (cima tem que ir p/ cima). */
 #define G5_SAADC_CH_STICK_X 1
 #define G5_SAADC_CH_STICK_Y 0
-#define G5_SAADC_CH_VBAT   7      /* AIN7/P0.31, provavel VBAT (mediana) */
+#define G5_SAADC_CH_VBAT   7      /* AIN7/P0.31, VBAT confirmado nos originais */
+/* 0.43 bateria: SAADC do VBAT com referencia interna 0,6 V e ganho
+ * 1/6 (fundo de escala 3,6 V no pino), aquisicao 40 us p/ divisor
+ * de alta impedancia. Raw 10 bits -> tensao no pino = raw*3,6/1023.
+ * Calibracao PROVISORIA supondo divisor 1/2 (pino = VBAT/2):
+ * 4,20 V -> raw 597 (100%), 3,30 V -> raw 469 (0%). A razao real
+ * do divisor nao foi medida; o log tipo 10 grava o bruto filtrado
+ * p/ fechar a calibracao com bateria cheia/em uso/perto de acabar.
+ * Se o bruto ficar fora de ~430..650, nao confiar na porcentagem
+ * ate recalibrar estas constantes. */
+#define G5_BATT_RAW_EMPTY  469u   /* 3,30 V com divisor 1/2 (provisorio) */
+#define G5_BATT_RAW_FULL   597u   /* 4,20 V com divisor 1/2 (provisorio) */
+#define G5_BATT_DFU_MIN_PERCENT 5u /* abaixo disso, sem carga, DFU espera */
+/* 0.44: leitura fora desta faixa e implausivel (pino flutuando,
+ * divisor chaveado ou canal errado): nao vira porcentagem nem
+ * BAS 0%; mantem a ultima valida e o log tipo 8 mostra o bruto
+ * de AIN5/AIN6/AIN7 nas duas referencias p/ fechar o canal. */
+#define G5_BATT_RAW_PLAUSIBLE_MIN 430u
+#define G5_BATT_RAW_PLAUSIBLE_MAX 650u
+/* 0.45 CALIBRACAO_045: log da 0.44 (etapa 77) fechou o canal:
+ * AIN7 ref interna raw 551..554 (media 552) carregando, estavel,
+ * pct 65; AIN7 ref VDD/4 606, AIN5/carga 715, AIN6/trava 892.
+ * Canal real e AIN7_INT. Com divisor 1/2, raw 552 = 1,94 V no
+ * pino = 3,89 V de bateria carregando, compativel com ~65%.
+ * A curva em g5_core.c passa pelo ponto (552, 65) medido.
+ * Varredura AIN5/AIN6/AIN7_VDD sai: so AIN7_INT a cada segundo,
+ * menos perturbacao do SAADC. BAS atualiza em TODA amostra
+ * valida e ao conectar (na 0.44 o BAS leu 100% com pct 65 no
+ * log; so atualizar quando a pct mudava nao bastou). */
+#define G5_BATT_CAL_RAW_CHARGING 552u
+#define G5_BATT_CAL_PCT_CHARGING 65u
+#define G5_INACTIVITY_OFF_SCANS 22500u
+#define G5_INACTIVITY_STICK_DEADZONE 16
 
 /* Chip USB secundario: controle confirmado; UART ainda nao coletada */
 #define G5_PIN_USB_IAP_A   1      /* pulso alto->baixo entra no IAP */

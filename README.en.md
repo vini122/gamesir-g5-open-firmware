@@ -6,7 +6,13 @@ Alternative firmware, written from scratch from hardware analysis and the
 behavior of the stock firmware, for the **GameSir G5** controller
 (Nordic **nRF52832**, Bluetooth Low Energy).
 
-Current source version in this repository: **0.42**.
+Current source version in this repository: **0.47**.
+
+> **Description / Descrição:** Open firmware for the GameSir G5 —
+> GameSir/PS4/Xbox modes, real battery level, four-button trackpad,
+> color LED, and free Bluetooth updates. · Firmware aberto para o
+> GameSir G5 — modos GameSir/PS4/Xbox, bateria real, trackpad em quatro
+> botões, LED colorido e atualização livre por Bluetooth.
 
 > **Important warning:** installing this firmware requires opening the
 > controller and flashing over SWD the first time. The stock firmware has
@@ -26,7 +32,9 @@ Current source version in this repository: **0.42**.
 The repository contains the **source code, documentation, and a ready-made
 release** (`release/v0.42/`): full flash image, S132 SoftDevice, open
 bootloader, 0.42 application, and signed DFU package, with hashes and
-release notes. It also ships **ready-made tools** in `tools/` to send DFU
+release notes. The ready-made release is still **v0.42**; the source in
+`app/` is already **0.47** (what's new below), with no ready-made release
+of its own yet. It also ships **ready-made tools** in `tools/` to send DFU
 over Bluetooth, build, and flash over SWD (including building your own
 programmer from an ESP32/M5StickC PLUS2), taught step by step in
 [docs/TOOLS.md](docs/TOOLS.md). The Nordic/ARM SDK and toolchain are not
@@ -54,15 +62,27 @@ Tested on real hardware (Windows, Bluetooth):
   meanwhile), solid when connected, and blinking when disconnected, like
   stock.
 - **Holding Home for 3 seconds powers off** the controller, using the
-  stock shutdown sequence.
-- **Automatic power-off after 30 seconds without a connection.**
+  stock shutdown sequence, entering SYSTEMOFF and waking on Home with no
+  reset needed.
+- **Automatic power-off after 30 seconds without a connection** and after
+  **3 minutes without activity** (buttons/D-pad/trackpad/stick reset the
+  counter).
+- **Long-press to power on**: hold Home for 2 seconds; a short tap does
+  not turn it on. **Plugging in the charger while off only charges** — it
+  does not power on or advertise Bluetooth (first top LED blinking); a
+  long press powers on while plugged in.
+- **Real battery level**: VBAT sensing (AIN7/P0.31) once per second with
+  filtering, a hardware-calibrated percentage, and an updated BAS service
+  (no longer fixed at 100); top LEDs show the level at power-on and on
+  plug/unplug, and DFU updates on critical battery without charging are
+  deferred.
 - **Three identity modes**, switched by holding Home + a number button for
   5 seconds, either at power-on or while already on. The controller
   restarts in the selected mode and stores it in flash:
 
   | Combo | Mode | BLE name | VID:PID | Home color |
   |---|---|---|---|---|
-  | Home+1 | Default | `Gamesir-G5` | 05AC:057A | purple |
+  | Home+1 | Default | `Gamesir-G5` | 05AC:057A | cyan |
   | Home+2 | PlayStation | `Wireless Controller` | 054C:09CC | blue |
   | Home+3 | Xbox | `Xbox Wireless Controller` | 045E:0B13 | green |
   | Home+4 | reserved | — | — | — |
@@ -94,8 +114,11 @@ Tested on real hardware (Windows, Bluetooth):
 - Trackpad as four X/Y/B/A buttons with no dead zone. Stock had
   configurable zones and a mouse mode.
 - PlayStation/Xbox modes through Home+2/Home+3. Stock did not have them.
-- Power-on color gradient and per-mode colors (purple/blue/green).
-- Automatic power-off after 30 seconds without a connection.
+- Fluid power-on color gradient (4 s) and per-mode colors
+  (cyan/blue/green).
+- Real battery level on BAS, power-off after 30 s without a connection
+  and 3 min without activity, long-press power-on, and charge-while-off
+  without powering on.
 - Bootloader without anti-rollback: install any version, forward or back.
 - BLE diagnostic log.
 
@@ -108,9 +131,9 @@ Tested on real hardware (Windows, Bluetooth):
   storms, and the controller still drops — pointing to an electrical or
   mechanical cause (flex cable, battery, a short while pressing), not yet
   solved in firmware.
-- **Battery percentage is not real**: the BAS service exists, but the level
-  is fixed at 100. Real sensing (AIN7/P0.31) and charge-pin polarity
-  (P0.29) have not been closed out on hardware.
+- **Battery calibration is anchored on one measured point** (charging,
+  raw 552 = 65%; verified in use, BAS at 75%): the full curve still needs
+  full/near-empty samples to be closed out for good.
 - **Wired USB mode is not reproduced**: the stock USB-chip functions
   (wired Xbox 360 controller, ADB/virtual touch on Android) are not in this
   firmware. The secondary chip is used only for virtual buttons and LEDs.
@@ -216,7 +239,8 @@ published here. In practice:
   settings `0x7F000`.
 - Trackpad bit-banged I2C: SCL P0.20, SDA P0.19, IRQ P0.18.
 - Secondary USB chip over 115200 baud UART: RX P0.16, TX P0.17.
-- Power latch P0.30; charge P0.29; battery, to be confirmed, AIN7/P0.31.
+- Power latch P0.30; charge P0.29 (high = charging, confirmed in the
+  log); battery AIN7/P0.31 (confirmed in the log).
 
 ![Whole GameSir G5 board opened: main chip, USB chip, and SWD pads highlighted](docs/images/placa-inteira.webp)
 
@@ -241,13 +265,14 @@ Details, pin table, wiring diagrams, and the SWD procedure:
 
 ## History
 
-The path to 0.42, version by version, is in
+The path to 0.47, version by version, is in
 [docs/HISTORICO.md](docs/HISTORICO.md) (Portuguese).
 
 ## Contributing
 
-Issues and pull requests are welcome, especially: the B+ cause, real battery
-level, trackpad mouse mode, a function for Home+4, and PS4/Xbox mode testing
+Issues and pull requests are welcome, especially: the B+ cause, full
+battery calibration, trackpad mouse mode, a function for Home+4, and
+PS4/Xbox mode testing
 on other systems. When reporting a defect, include the version (Bluetooth
 *firmware revision*), the mode, and what the log shows.
 
