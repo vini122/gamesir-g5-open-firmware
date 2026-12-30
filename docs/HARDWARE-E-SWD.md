@@ -1,5 +1,7 @@
 # Hardware e SWD — GameSir G5
 
+**Português** · [English](HARDWARE-AND-SWD.md)
+
 ## Placa
 
 - MCU principal: **Nordic nRF52832 QFAA** (512 KB de flash, 64 KB de RAM),
@@ -75,16 +77,166 @@ botões.
    dobre a bateria.
 2. Localize os **quatro pads SWD** na placa. Olhando o lado do chip, da
    esquerda para a direita: **CLK, DIO, GND, VDD**.
-3. Ligue o gravador: `CLK→SWCLK`, `DIO→SWDIO`, `GND→GND`. O pad VDD serve
-   como referência/sense; no procedimento usado neste projeto o controle
-   foi alimentado pelo cabo USB e o VDD **não** foi ligado como fonte.
-   Nunca alimente a placa com 5 V pelo pad.
-4. Fios curtos e firmes. Mau contato durante a gravação já causou falhas
-   no meio da escrita neste projeto; confira continuidade antes de apagar
-   qualquer coisa.
-5. Com o controle alimentado (USB), faça primeiro só uma **leitura**:
-   o IDCODE do nRF52832 deve responder (`0x2BA01477`). Se não responder,
+
+![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](images/swd-pads.webp)
+
+3. Ligue somente `CLK`, `DIO` e `GND` ao gravador. O pad `VDD` é apenas
+   referência de tensão/sense para gravadores que tenham essa entrada; no
+   procedimento usado neste projeto ele **não foi ligado** e o controle foi
+   alimentado pelo cabo USB. Nunca alimente a placa com 5 V pelo pad e
+   nunca ligue 5 V em CLK/DIO: o nRF52832 trabalha com lógica de 3,3 V.
+4. Fios curtos, firmes e com GND comum. Mau contato durante a gravação já
+   causou falhas no meio da escrita neste projeto; confira continuidade
+   antes de apagar qualquer coisa.
+5. Com o controle alimentado (USB), faça primeiro só uma **leitura**: o
+   IDCODE do nRF52832 deve responder (`0x2BA01477`). Se não responder,
    pare e revise fiação/alimentação — não tente apagar no escuro.
+
+### Diagrama geral
+
+```text
+Gravador SWD                         GameSir G5 (pads, esquerda -> direita)
+------------                         ---------------------------------------
+SWCLK  ----------------------------> CLK
+SWDIO  ----------------------------> DIO
+GND    ----------------------------> GND
+VTref/VDD sense (opcional) - - - - > VDD   (somente sense; não alimentar)
+5 V    ---- NÃO LIGAR ------------X  nenhum pad
+```
+
+Alimente o controle pelo cabo USB durante a leitura/gravação, salvo se o
+seu gravador e o seu procedimento tiverem sido validados para alimentar a
+placa em 3,3 V com corrente suficiente. Não ligue duas fontes ao mesmo
+tempo sem saber como elas se comportam.
+
+## Opções de gravador SWD
+
+Todas as opções abaixo precisam falar **SWD** (não apenas JTAG), trabalhar
+com lógica de 3,3 V e conseguir executar `ERASEALL`/apagar e gravar o
+nRF52832. Antes de apagar, confirme IDCODE e, se a ferramenta permitir,
+leia os registradores/regiões sem escrever nada.
+
+### Caso usado neste projeto: M5StickC PLUS2 (ESP32)
+
+O autor usou um **M5StickC PLUS2** transformado em gravador SWD por
+firmware próprio, controlado por uma página local na rede. A ligação que
+funcionou foi:
+
+```text
+M5StickC PLUS2                       GameSir G5
+--------------                       ----------
+G26  ------------------------------> DIO
+G36/G25 (CLK do firmware usado) ----> CLK
+GND  ------------------------------> GND
+VDD do pad -------------------------  não ligar
+```
+
+O controle ficou alimentado pelo USB. O probe confirmou IDCODE
+`0x2BA01477` antes do apagamento. Se você reproduzir esse caminho, o
+firmware do ESP32 precisa implementar SWD por bit-bang/GPIO com tempos
+conservadores, leitura de IDCODE, apagamento, escrita em flash com
+verificação por leitura e retomada/recuperação quando um fio falhar. Não
+use pinos de strapping/boot do ESP32 sem conferir a placa específica, e
+não exponha a página de controle fora da rede local.
+
+### ESP32 genérico
+
+Uma placa ESP32 comum também pode virar gravador SWD com firmware próprio
+(bit-bang em dois GPIOs) ou com um projeto de probe compatível com a sua
+placa. Escolha dois GPIOs livres de 3,3 V, um para `SWCLK` e outro para
+`SWDIO`, ligue GND comum e deixe o VDD do G5 desligado/somente sense.
+
+```text
+ESP32 (exemplo de nomes; confira sua placa)
+GPIO_SWCLK -------------------------> CLK
+GPIO_SWDIO -------------------------> DIO
+GND --------------------------------> GND
+3V3/5V -----------------------------  não ligar ao pad VDD
+```
+
+Evite GPIOs ligados a flash, PSRAM, USB, boot/strapping ou a periféricos da
+placa. Comece com clock SWD baixo (por exemplo dezenas/centenas de kHz) e
+só aumente depois de leituras estáveis. ESP32 não é um gravador SWD
+“pronto de fábrica”: sem firmware de probe, ele não grava o nRF52.
+
+### J-Link
+
+Opção comercial mais direta para nRF52. Ligue `SWCLK`, `SWDIO` e `GND`;
+`VTref` pode ir ao pad VDD apenas como referência de tensão, se o modelo
+assim exigir. Não use a saída de alimentação do J-Link para o pad sem
+confirmar tensão/corrente e sem desligar o USB do controle.
+
+```text
+J-Link SWCLK -> CLK
+J-Link SWDIO -> DIO
+J-Link GND   -> GND
+J-Link VTref -> VDD (opcional, somente sense)
+```
+
+Ferramentas típicas: J-Link Commander, nrfjprog/Nordic Command Line Tools
+ou OpenOCD, conforme o modelo e a licença.
+
+### CMSIS-DAP / DAPLink
+
+Probes CMSIS-DAP (incluindo placas DAPLink e Black Magic Probe em modo
+compatível) funcionam com OpenOCD/pyOCD quando suportam nRF52832 e
+`ERASEALL`. Ligue pelos nomes impressos na probe:
+
+```text
+CMSIS-DAP SWCLK -> CLK
+CMSIS-DAP SWDIO -> DIO
+CMSIS-DAP GND   -> GND
+CMSIS-DAP VTref -> VDD (opcional, somente sense)
+```
+
+Confira se a probe não está em modo somente JTAG e se o nível lógico é
+3,3 V. Alguns firmwares DAPLink antigos têm limites de velocidade/buffer;
+reduza o clock SWD se a leitura do IDCODE oscilar.
+
+### ST-Link
+
+Um ST-Link (original ou clone) pode falar SWD com o nRF52832 via OpenOCD,
+mas ele foi feito para STM32: confirme suporte da sua versão/clone, nível
+de 3,3 V e comportamento do pino de alimentação. Não ligue o pino `3.3V`
+do ST-Link ao G5 enquanto o controle estiver alimentado por USB.
+
+```text
+ST-Link SWCLK -> CLK
+ST-Link SWDIO -> DIO
+ST-Link GND   -> GND
+ST-Link 3.3V  -> não ligar (ou somente sense se o clone tiver VTref)
+```
+
+Se o OpenOCD identificar o alvo mas falhar ao apagar/gravar, reduza o
+clock e teste outro gravador antes de insistir: clones variam muito.
+
+### Raspberry Pi Pico / Pico 2 com Debugprobe
+
+Um Raspberry Pi Pico ou Pico 2 com firmware **Debugprobe** vira uma probe
+CMSIS-DAP. Na pinagem padrão do Debugprobe:
+
+```text
+Pico GP2 (SWCLK) -> CLK
+Pico GP3 (SWDIO) -> DIO
+Pico GND         -> GND
+Pico VSYS/3V3    -> não ligar ao pad VDD
+```
+
+Os pinos UART do Debugprobe (GP4/GP5) são opcionais e não são o SWD do G5.
+Use OpenOCD/pyOCD com interface CMSIS-DAP. Atualize o firmware Debugprobe
+antes e confirme a pinagem da versão instalada, porque projetos derivados
+podem mudar os GPIOs.
+
+## Checklist antes de apagar
+
+- [ ] Foto/pads conferidos: CLK, DIO, GND, VDD da esquerda para a direita.
+- [ ] Somente CLK/DIO/GND ligados; VDD sem alimentação.
+- [ ] Controle alimentado de forma estável pelo USB.
+- [ ] IDCODE lido como `0x2BA01477` mais de uma vez.
+- [ ] SoftDevice, bootloader, aplicativo e settings conferidos.
+- [ ] Chave DFU decidida: bootloader da release ou bootloader recompilado
+      com a sua chave pública.
+- [ ] Tempo e fios firmes para concluir sem mexer no controle.
 
 ### O ponto sem volta
 

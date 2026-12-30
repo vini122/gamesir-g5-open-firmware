@@ -1,5 +1,7 @@
 # Firmware aberto para GameSir G5
 
+**Português** · [English](README.en.md)
+
 Firmware alternativo, escrito do zero a partir da análise do hardware e do
 comportamento do firmware original, para o controle **GameSir G5**
 (Nordic **nRF52832**, Bluetooth Low Energy).
@@ -132,8 +134,10 @@ docs/         hardware, pinos, SWD e passo a passo de compilação/instalação
 ## O que você precisa
 
 - Um GameSir G5 que você possa abrir (a primeira instalação é por SWD).
-- Um gravador SWD compatível com nRF52 (ex.: J-Link, CMSIS-DAP, ou uma
-  placa programável que fale SWD) e fios finos para os pads da placa.
+- Um gravador SWD compatível com nRF52 e fios finos para os pads da placa.
+  Opções explicadas em [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md):
+  M5StickC PLUS2/ESP32 com firmware SWD, J-Link, CMSIS-DAP/DAPLink,
+  ST-Link ou Raspberry Pi Pico com Debugprobe.
 - **nRF5 SDK 15.3.0** da Nordic (inclui o SoftDevice **S132 6.1.1**).
 - **GNU Arm Embedded Toolchain 10.3-2021.10** (`arm-none-eabi-gcc` 10.3.1).
 - **micro-ecc v1.0** compilado dentro do SDK (o bootloader usa).
@@ -201,7 +205,9 @@ publicada aqui. Na prática:
 - Chip USB secundário por UART 115200: RX P0.16, TX P0.17.
 - Trava de energia P0.30; carga P0.29; bateria (a confirmar) AIN7/P0.31.
 
-Detalhes, tabela de pinos e o procedimento SWD:
+![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](docs/images/swd-pads.webp)
+
+Detalhes, tabela de pinos, diagramas de ligação e o procedimento SWD:
 [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md).
 
 ## Histórico
