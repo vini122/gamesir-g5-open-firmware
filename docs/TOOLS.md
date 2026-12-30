@@ -139,12 +139,23 @@ table): [BUILD-AND-INSTALL.md](BUILD-AND-INSTALL.md).
 ## 3. Flash over SWD (first install / recovery)
 
 The controller is **open** and an SWD programmer is wired to the four board
-pads. Left to right, looking at the chip side: **CLK, DIO, GND, VDD**.
+pads. Left to right, looking at the chip side: **CLK, DIO, GND, VDD** —
+the first three pads are round and the fourth, VDD, is square.
 Wire **only CLK, DIO and GND**; VDD is sense-only and was not connected in
 this project — the controller is powered over the USB cable. Never 5 V on
 the pads: logic is 3.3 V.
 
-![SWD pads: CLK, DIO, GND and VDD (do not connect)](images/swd-pads.webp)
+![GameSir G5 board lying horizontally with the SWD pads marked: CLK, DIO, GND, and square VDD (do not connect)](images/placa-swd-marcada.png)
+
+```text
+SWD pads (left -> right, chip side):
+  o       o       o       []
+ CLK     DIO     GND      VDD (square, do not connect)
+  1       2       3        4
+```
+
+The first three pads are round; the fourth, **VDD**, is square.
+
 
 Full-board and M5Stick photos, pin table and per-programmer wiring
 diagrams: [HARDWARE-AND-SWD.md](HARDWARE-AND-SWD.md).
@@ -215,7 +226,7 @@ becomes an SWD programmer with the firmware in
 both — the M5StickC PLUS2 **is** an ESP32 with a screen and battery; what
 changes is the build (board and pins), not the protocol.
 
-![M5StickC PLUS2 as programmer: G36/G25 to CLK, G26 to DIO, GND to GND](images/m5stickc-plus2-swd.webp)
+![GameSir G5 board wired to an M5StickC PLUS2 with labels: CLK, DIO, GND, and square VDD (do not connect); G36/G25 to CLK, G26 to DIO, and GND to GND](images/m5stick-swd-marcado.webp)
 
 ### Wiring
 

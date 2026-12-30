@@ -222,9 +222,19 @@ publicada aqui. Na prática:
 
 ![Placa inteira do GameSir G5 aberta: chip principal, chip USB e pads SWD destacados](docs/images/placa-inteira.webp)
 
-![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](docs/images/swd-pads.webp)
+![Placa do GameSir G5 na horizontal com os pads SWD marcados: CLK, DIO, GND e VDD quadrado (não ligar)](docs/images/placa-swd-marcada.png)
 
-![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](docs/images/m5stickc-plus2-swd.webp)
+```text
+Pads SWD (esquerda -> direita, lado do chip):
+  o       o       o       []
+ CLK     DIO     GND      VDD (quadrado, não ligar)
+  1       2       3        4
+```
+
+Os três primeiros pads são redondos; o quarto, **VDD**, é quadrado.
+
+
+![Placa do GameSir G5 ligada ao M5StickC PLUS2 com marcações: CLK, DIO, GND e VDD quadrado (não ligar); G36/G25 para CLK, G26 para DIO e GND para GND](docs/images/m5stick-swd-marcado.webp)
 
 ![Gravação por SWD: placa do G5 aberta ligada ao M5StickC PLUS2, alimentado por power bank](docs/images/gravacao-swd-m5stick.webp)
 

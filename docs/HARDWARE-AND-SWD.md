@@ -77,9 +77,20 @@ scanning injected garbage into the USB chip and killed those buttons.
    the flex cables (trackpad) and battery. Do not puncture or bend the
    battery.
 2. Find the **four SWD pads**. Looking at the chip side, left to right:
-   **CLK, DIO, GND, VDD**.
+   **CLK, DIO, GND, VDD**. The first three pads are **round** and the
+   fourth (**VDD**) is **square**.
 
-![GameSir G5 SWD pads: CLK, DIO, GND, and VDD (do not connect)](images/swd-pads.webp)
+![GameSir G5 board lying horizontally with the SWD pads marked: CLK, DIO, GND, and square VDD (do not connect)](images/placa-swd-marcada.png)
+
+```text
+SWD pads (left -> right, chip side):
+  o       o       o       []
+ CLK     DIO     GND      VDD (square, do not connect)
+  1       2       3        4
+```
+
+The first three pads are round; the fourth, **VDD**, is square.
+
 
 3. Connect only `CLK`, `DIO`, and `GND` to the programmer. The `VDD` pad is
    only a voltage reference/sense input for programmers that have one. In
@@ -119,7 +130,7 @@ without writing.
 
 ### Used in this project: M5StickC PLUS2 (ESP32)
 
-![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](images/m5stickc-plus2-swd.webp)
+![GameSir G5 board wired to an M5StickC PLUS2 with labels: CLK, DIO, GND, and square VDD (do not connect); G36/G25 to CLK, G26 to DIO, and GND to GND](images/m5stick-swd-marcado.webp)
 
 ![SWD flashing: open G5 board wired to an M5StickC PLUS2, powered from a power bank](images/gravacao-swd-m5stick.webp)
 
@@ -236,7 +247,7 @@ because derivative projects may move the GPIOs.
 
 ## Checklist before erasing
 
-- [ ] Pads checked against the photo: CLK, DIO, GND, VDD left to right.
+- [ ] Pads checked against the photo: CLK, DIO, GND (round) and VDD (square), left to right.
 - [ ] Only CLK/DIO/GND connected; VDD not powered.
 - [ ] Controller stably powered over USB.
 - [ ] IDCODE read as `0x2BA01477` more than once.

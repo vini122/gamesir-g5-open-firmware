@@ -220,9 +220,19 @@ published here. In practice:
 
 ![Whole GameSir G5 board opened: main chip, USB chip, and SWD pads highlighted](docs/images/placa-inteira.webp)
 
-![GameSir G5 SWD pads: CLK, DIO, GND, and VDD (do not connect)](docs/images/swd-pads.webp)
+![GameSir G5 board lying horizontally with the SWD pads marked: CLK, DIO, GND, and square VDD (do not connect)](docs/images/placa-swd-marcada.png)
 
-![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](docs/images/m5stickc-plus2-swd.webp)
+```text
+SWD pads (left -> right, chip side):
+  o       o       o       []
+ CLK     DIO     GND      VDD (square, do not connect)
+  1       2       3        4
+```
+
+The first three pads are round; the fourth, **VDD**, is square.
+
+
+![GameSir G5 board wired to an M5StickC PLUS2 with labels: CLK, DIO, GND, and square VDD (do not connect); G36/G25 to CLK, G26 to DIO, and GND to GND](docs/images/m5stick-swd-marcado.webp)
 
 ![SWD flashing: open G5 board wired to an M5StickC PLUS2, powered from a power bank](docs/images/gravacao-swd-m5stick.webp)
 

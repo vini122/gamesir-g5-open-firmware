@@ -78,9 +78,20 @@ botões.
    cuidado com os flexíveis (trackpad) e com a bateria — não fure nem
    dobre a bateria.
 2. Localize os **quatro pads SWD** na placa. Olhando o lado do chip, da
-   esquerda para a direita: **CLK, DIO, GND, VDD**.
+   esquerda para a direita: **CLK, DIO, GND, VDD**. Os três primeiros
+   pads são **redondos** e o quarto (**VDD**) é **quadrado**.
 
-![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](images/swd-pads.webp)
+![Placa do GameSir G5 na horizontal com os pads SWD marcados: CLK, DIO, GND e VDD quadrado (não ligar)](images/placa-swd-marcada.png)
+
+```text
+Pads SWD (esquerda -> direita, lado do chip):
+  o       o       o       []
+ CLK     DIO     GND      VDD (quadrado, não ligar)
+  1       2       3        4
+```
+
+Os três primeiros pads são redondos; o quarto, **VDD**, é quadrado.
+
 
 3. Ligue somente `CLK`, `DIO` e `GND` ao gravador. O pad `VDD` é apenas
    referência de tensão/sense para gravadores que tenham essa entrada; no
@@ -120,7 +131,7 @@ leia os registradores/regiões sem escrever nada.
 
 ### Caso usado neste projeto: M5StickC PLUS2 (ESP32)
 
-![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](images/m5stickc-plus2-swd.webp)
+![Placa do GameSir G5 ligada ao M5StickC PLUS2 com marcações: CLK, DIO, GND e VDD quadrado (não ligar); G36/G25 para CLK, G26 para DIO e GND para GND](images/m5stick-swd-marcado.webp)
 
 ![Gravação por SWD: placa do G5 aberta ligada ao M5StickC PLUS2, alimentado por power bank](images/gravacao-swd-m5stick.webp)
 
@@ -237,7 +248,7 @@ podem mudar os GPIOs.
 
 ## Checklist antes de apagar
 
-- [ ] Foto/pads conferidos: CLK, DIO, GND, VDD da esquerda para a direita.
+- [ ] Foto/pads conferidos: CLK, DIO, GND (redondos) e VDD (quadrado), da esquerda para a direita.
 - [ ] Somente CLK/DIO/GND ligados; VDD sem alimentação.
 - [ ] Controle alimentado de forma estável pelo USB.
 - [ ] IDCODE lido como `0x2BA01477` mais de uma vez.

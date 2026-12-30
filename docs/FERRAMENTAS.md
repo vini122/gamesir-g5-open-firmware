@@ -147,11 +147,22 @@ MTU, tabela GATT): [COMPILAR-E-INSTALAR.md](COMPILAR-E-INSTALAR.md).
 
 Aqui o controle está **aberto** e um gravador SWD está ligado nos quatro
 pads da placa. Da esquerda para a direita, olhando o lado do chip:
-**CLK, DIO, GND, VDD**. Ligue **só CLK, DIO e GND**; o VDD é só referência
+**CLK, DIO, GND, VDD** — os três primeiros pads são redondos e o
+quarto, VDD, é quadrado. Ligue **só CLK, DIO e GND**; o VDD é só referência
 (sense) e neste projeto não foi ligado — o controle é alimentado pelo
 cabo USB. Nunca 5 V nos pads: a lógica é 3,3 V.
 
-![Pads SWD: CLK, DIO, GND e VDD (não ligar)](images/swd-pads.webp)
+![Placa do GameSir G5 na horizontal com os pads SWD marcados: CLK, DIO, GND e VDD quadrado (não ligar)](images/placa-swd-marcada.png)
+
+```text
+Pads SWD (esquerda -> direita, lado do chip):
+  o       o       o       []
+ CLK     DIO     GND      VDD (quadrado, não ligar)
+  1       2       3        4
+```
+
+Os três primeiros pads são redondos; o quarto, **VDD**, é quadrado.
+
 
 Fotos da placa inteira e do M5Stick ligado, tabela de pinos e diagramas
 de cada gravador: [HARDWARE-E-SWD.md](HARDWARE-E-SWD.md).
@@ -222,7 +233,7 @@ um M5StickC PLUS2 vira gravador SWD com o firmware que está em
 código para os dois — o M5StickC PLUS2 **é** um ESP32 com tela e bateria;
 o que muda é a compilação (placa e pinos), não o protocolo.
 
-![M5StickC PLUS2 como gravador: G36/G25 para CLK, G26 para DIO, GND para GND](images/m5stickc-plus2-swd.webp)
+![Placa do GameSir G5 ligada ao M5StickC PLUS2 com marcações: CLK, DIO, GND e VDD quadrado (não ligar); G36/G25 para CLK, G26 para DIO e GND para GND](images/m5stick-swd-marcado.webp)
 
 ### Ligação
 
