@@ -1,0 +1,6 @@
+_build/
+*.hex
+*.bin
+*.zip
+*.pem
+*.key

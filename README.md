@@ -1,0 +1,225 @@
+# Firmware aberto para GameSir G5
+
+Firmware alternativo, escrito do zero a partir da análise do hardware e do
+comportamento do firmware original, para o controle **GameSir G5**
+(Nordic **nRF52832**, Bluetooth Low Energy).
+
+Versão atual do código neste repositório: **0.42**.
+
+> **Aviso importante:** instalar este firmware exige abrir o controle e
+> gravar pela interface SWD na primeira vez. O firmware original tem a
+> proteção de leitura (APPROTECT) ligada, portanto **não é possível fazer
+> backup do original** antes de apagar. Depois de apagado, não há volta
+> para o firmware de fábrica por este caminho. Faça por sua conta e risco:
+> gravação interrompida pode deixar o controle sem ligar, recuperável só
+> por SWD. Isto não é um produto oficial da GameSir.
+
+O repositório contém o **código-fonte, a documentação e uma release pronta**
+(`release/v0.42/`): imagem completa, SoftDevice S132, bootloader livre,
+aplicativo 0.42 e pacote DFU assinado, com hashes e notas de release —
+chegar e instalar. Não há programas prontos de compilar/instalar, SDK nem
+toolchain aqui dentro: quem quiser compilar usa as ferramentas da Nordic
+descritas abaixo.
+
+## O que já funciona
+
+Testado no hardware real (Windows, Bluetooth):
+
+- **Analógico** com filtro e zona morta, **direcional** (hat de 8 direções,
+  incluindo diagonais).
+- **Botões físicos**: L1/L2/R1/R2, botões 1–4, clique do analógico,
+  Home, paddles traseiros (L4/R4/L5/R5).
+- **Select, Start, Mode, bateria, turbo e mouse**: esses botões não chegam
+  ao nRF52832 por GPIO — eles vêm do chip USB secundário por UART
+  (115200, RX=P0.16, TX=P0.17, frames `A7 7A`). O parser está implementado
+  e todos respondem, inclusive **clique longo**.
+- **Trackpad** dividido em quatro regiões X (esquerda), Y (cima),
+  B (direita) e A (baixo), sem zona morta entre elas: um botão por região,
+  decisão na primeira amostra e trava até soltar.
+- **Mapeamento SDL** igual ao do firmware original no Windows
+  (`a:b16, b:b19, back:b10, start:b11, guide:b12, paddles b24–b27` etc.).
+- **LED do Home** comandado pelo frame `A6 6A` para o chip USB:
+  sequência de cores em gradiente ao ligar (transição suave até a cor do
+  modo, mesmo se conectar no meio), cor fixa quando conectado e piscando
+  quando desconectado, como no original.
+- **Segurar Home por 3 s desliga** o controle (sequência de desligamento
+  do original).
+- **Desliga sozinho após 30 s sem conexão.**
+- **Três modos de identidade**, trocados segurando Home + número por 5 s
+  (ao ligar ou já ligado; o controle reinicia no modo escolhido e o modo
+  fica gravado em flash):
+
+  | Combo | Modo | Nome BLE | VID:PID | Cor do Home |
+  |---|---|---|---|---|
+  | Home+1 | Padrão | `Gamesir-G5` | 05AC:057A | roxo |
+  | Home+2 | PlayStation | `Wireless Controller` | 054C:09CC | azul |
+  | Home+3 | Xbox | `Xbox Wireless Controller` | 045E:0B13 | verde |
+  | Home+4 | reservado | — | — | — |
+
+  Cada modo tem **endereço BLE (MAC) e IRK próprios e pareamento (bond)
+  guardado separadamente**: dá para parear os três modos no mesmo PC, um
+  de cada vez, e depois trocar de modo sem excluir o dispositivo nem
+  parear de novo.
+- **Atualização por Bluetooth (DFU buttonless)** depois da primeira
+  instalação por SWD, com bootloader **sem trava de rollback**: qualquer
+  versão de aplicativo é aceita, inclusive voltar para uma versão antiga.
+- **Log de diagnóstico persistente** em flash, legível por BLE (serviço
+  estilo Nordic UART), presente em todos os modos junto com o DFU.
+
+## O que foi restaurado do original
+
+Coisas que o firmware de fábrica fazia e foram reproduzidas:
+
+- Identidade padrão `Gamesir-G5` 05AC:057A e o relatório HID do original
+  (o defeito de Report Reference ID 0 do original, que fazia o Windows
+  descartar o controle, **não** foi reproduzido: aqui o ID é válido).
+- Botões virtuais vindos do chip USB por UART (select/start/mode/bateria/
+  turbo/mouse/L4/R4) e o frame periódico `A6 6A` de LED/estado.
+- LEDs do topo acendendo conforme o botão, LED do Home por modo,
+  piscando desconectado e fixo conectado.
+- Trava de energia em P0.30, sequência de desligamento pelo Home,
+  pinos P0.00/P0.01 de controle do chip USB no boot.
+- Mapeamento de botões/eixos igual ao SDL do original.
+
+## O que mudou em relação ao original
+
+- Trackpad como quatro botões X/Y/B/A sem zona morta (o original tinha
+  zonas configuráveis e modo mouse).
+- Modos PlayStation/Xbox por Home+2/Home+3 (o original não tinha).
+- Gradiente de cores ao ligar; cores por modo (roxo/azul/verde).
+- Desligamento automático após 30 s sem conexão.
+- Bootloader sem anti-rollback: instalar qualquer versão, para frente ou
+  para trás.
+- Log de diagnóstico por BLE.
+
+## O que ainda não funciona / limitações conhecidas
+
+- **B+ (paddle do pino P0.21) ainda derruba/reinicia o controle** ao ser
+  apertado. É o defeito mais antigo do projeto e segue sem causa provada:
+  na 0.39 o pino foi desconectado no MCU e o botão passou a ser lido pela
+  assinatura saturada do trackpad, sem tempestade de BLE/I2C/flash, e
+  mesmo assim o controle cai — o que aponta para causa elétrica/mecânica
+  (flex, bateria, curto ao apertar), não resolvida por firmware até aqui.
+- **Porcentagem de bateria não é real**: o serviço BAS existe, mas o nível
+  é fixo em 100. A leitura real (AIN7/P0.31) e a polaridade do pino de
+  carga (P0.29) ainda não foram fechadas no hardware.
+- **Modo USB com fio não reproduzido**: as funções do chip USB original
+  (controle Xbox 360 por cabo, ADB/toque virtual no Android) não estão
+  neste firmware. O chip secundário só é usado para botões virtuais e LED.
+- **Trackpad como mouse** (cursor) não implementado; ele é só botões/eixos.
+- **Modo PlayStation é identidade + formato de relatório via BLE**, não um
+  DualShock 4 de verdade: sem giroscópio, lightbar ou vibração, e os
+  gatilhos são digitais (0 ou cheio). O G5 não tem motor de vibração, então
+  o rumble do modo Xbox é aceito e ignorado.
+- Trackpad ocasionalmente apresenta toque fantasma/oscilação depois de um
+  tempo de uso, inclusive em versões consideradas estáveis; componente de
+  hardware (flex) não descartado.
+- Chiado audível relatado em uso, causa não isolada.
+- Home+4 reservado, ainda sem função.
+- Sem watchdog no aplicativo e sem botão físico de entrada em DFU: um
+  aplicativo válido que trave antes de anunciar só se recupera por SWD.
+  Não grave builds experimentais sem o SWD à mão.
+
+## Estrutura do repositório
+
+```
+app/          aplicativo (main.c, g5_core, g5_hw, config, Makefile, linker)
+bootloader/   bootloader DFU livre (sem anti-rollback) + chave pública
+tests/        teste de host da lógica de zonas/botões (test_core.c)
+docs/         hardware, pinos, SWD e passo a passo de compilação/instalação
+```
+
+## O que você precisa
+
+- Um GameSir G5 que você possa abrir (a primeira instalação é por SWD).
+- Um gravador SWD compatível com nRF52 (ex.: J-Link, CMSIS-DAP, ou uma
+  placa programável que fale SWD) e fios finos para os pads da placa.
+- **nRF5 SDK 15.3.0** da Nordic (inclui o SoftDevice **S132 6.1.1**).
+- **GNU Arm Embedded Toolchain 10.3-2021.10** (`arm-none-eabi-gcc` 10.3.1).
+- **micro-ecc v1.0** compilado dentro do SDK (o bootloader usa).
+- **nrfutil** para gerar pacotes DFU e o arquivo de settings.
+- Um cliente DFU BLE da Nordic (app nRF Connect ou equivalente) para as
+  atualizações seguintes.
+
+Nada disso vem neste repositório, de propósito.
+
+## Compilar (resumo)
+
+O passo a passo completo está em
+[docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md). Em resumo, os
+Makefiles esperam o código dentro da árvore do SDK:
+
+```sh
+# aplicativo
+cp -R app  <SDK>/examples/ble_peripheral/ble_app_g5
+make -C <SDK>/examples/ble_peripheral/ble_app_g5/pca10040/s132/armgcc
+
+# bootloader
+cp -R bootloader <SDK>/examples/dfu/bootloader_g5_livre
+make -C <SDK>/examples/dfu/bootloader_g5_livre/pca10040_ble/armgcc
+```
+
+Antes, configure `GNU_INSTALL_ROOT` no SDK
+(`components/toolchain/gcc/Makefile.posix` ou `Makefile.windows`) e compile
+o micro-ecc em `external/micro-ecc`.
+
+## Instalar (resumo)
+
+1. **Primeira vez, por SWD** (controle aberto): gravar SoftDevice S132,
+   bootloader, aplicativo, settings e UICR. Endereços e ordem em
+   [docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md) e pads/fios em
+   [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md). Atenção: apagar o chip
+   apaga o firmware original para sempre (APPROTECT impede backup).
+2. **Depois, por Bluetooth**: gerar o pacote DFU assinado com o `nrfutil`
+   e enviar para `Gamesir-G5-DFU` (ou pelo serviço buttonless com o
+   controle conectado em qualquer modo). Sem anti-rollback: qualquer
+   versão entra.
+
+### Sobre a chave de assinatura
+
+O bootloader exige pacote DFU **assinado** (ECDSA P-256), mas aceita
+qualquer versão. Neste repositório vai **só a chave pública**
+(`bootloader/dfu_public_key.c`); a chave privada correspondente **não** é
+publicada aqui. Na prática:
+
+- Para assinar os seus próprios pacotes, gere o seu par de chaves com o
+  `nrfutil`, substitua `dfu_public_key.c` pela sua chave pública,
+  recompile o bootloader e grave-o por SWD na primeira instalação. A
+  partir daí você assina com a sua chave privada, que fica só com você.
+- Sem trocar a chave pública, você compila o aplicativo, mas não consegue
+  gerar pacote DFU aceito por um bootloader gravado com a chave deste
+  repositório.
+
+## Hardware em uma olhada
+
+- MCU: nRF52832 (512 KB flash / 64 KB RAM), sem cristal de 32 kHz
+  (clock LF é o RC interno calibrado — não mude para XTAL).
+- Mapa de flash: SoftDevice `0x00000`, aplicativo `0x26000`, log
+  `0x70000`, modo persistido `0x6F000`, bootloader `0x78000`,
+  parâmetros do MBR `0x7E000`, settings `0x7F000`.
+- Trackpad I2C por bit-bang: SCL P0.20, SDA P0.19, IRQ P0.18.
+- Chip USB secundário por UART 115200: RX P0.16, TX P0.17.
+- Trava de energia P0.30; carga P0.29; bateria (a confirmar) AIN7/P0.31.
+
+Detalhes, tabela de pinos e o procedimento SWD:
+[docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md).
+
+## Histórico
+
+O caminho até a 0.42, versão a versão, está em
+[docs/HISTORICO.md](docs/HISTORICO.md).
+
+## Contribuir
+
+Issues e pull requests são bem-vindos, principalmente: causa do B+,
+bateria real, modo mouse do trackpad, função para o Home+4 e teste dos
+modos PS4/Xbox em outros sistemas. Ao relatar defeito, diga a versão
+(campo *firmware revision* no Bluetooth), o modo e o que o log mostra.
+
+## Licença e marcas
+
+Código do aplicativo e do bootloader deste projeto: defina a licença ao
+publicar (ainda não escolhida). O bootloader é baseado no exemplo
+`secure_bootloader` do nRF5 SDK da Nordic, cuja licença é a da Nordic.
+GameSir, PlayStation, DualShock e Xbox são marcas dos respectivos donos;
+este é um projeto independente, sem afiliação.
