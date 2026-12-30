@@ -19,8 +19,11 @@ Current source version in this repository: **0.42**.
 The repository contains the **source code, documentation, and a ready-made
 release** (`release/v0.42/`): full flash image, S132 SoftDevice, open
 bootloader, 0.42 application, and signed DFU package, with hashes and
-release notes. It does not contain ready-made build/flash programs, the SDK,
-or a toolchain: to build it yourself, use the Nordic tools described below.
+release notes. It also ships **ready-made tools** in `tools/` to send DFU
+over Bluetooth, build, and flash over SWD (including building your own
+programmer from an ESP32/M5StickC PLUS2), taught step by step in
+[docs/TOOLS.md](docs/TOOLS.md). The Nordic/ARM SDK and toolchain are not
+included, by design.
 
 ## What already works
 
@@ -125,6 +128,8 @@ app/          application (main.c, g5_core, g5_hw, config, Makefile, linker)
 bootloader/   open DFU bootloader (no anti-rollback) + public key
 tests/        host test for zone/button logic (test_core.c)
 docs/         hardware, pins, SWD, and build/install walkthrough
+docs/TOOLS.md spoon-fed guide: DFU, build, SWD, DIY ESP32 programmer
+tools/        DFU sender, builder, SWD flasher, ESP32/M5Stick probe
 release/      ready-made v0.42 release files and notes
 ```
 
@@ -145,8 +150,9 @@ None of that is included in this repository, by design.
 
 ## Build (summary)
 
-The full walkthrough is in
-[docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md) (Portuguese). In
+The spoon-fed walkthrough with the ready-made tools is in
+[docs/TOOLS.md](docs/TOOLS.md); the reference is
+[docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md). In
 short, the Makefiles expect the code inside the SDK tree:
 
 ```sh
@@ -167,7 +173,7 @@ micro-ecc under `external/micro-ecc`.
 
 1. **First time, over SWD** with the controller open: flash the S132
    SoftDevice, bootloader, application, settings, and UICR. Addresses and
-   order are in [docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md);
+   order are in [docs/BUILD-AND-INSTALL.md](docs/BUILD-AND-INSTALL.md);
    pads, wiring diagrams, and programmer options are in
    [docs/HARDWARE-AND-SWD.md](docs/HARDWARE-AND-SWD.md). Erasing the chip
    erases the stock firmware forever because APPROTECT prevents backup.
@@ -207,6 +213,8 @@ published here. In practice:
 ![GameSir G5 SWD pads: CLK, DIO, GND, and VDD (do not connect)](docs/images/swd-pads.webp)
 
 ![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](docs/images/m5stickc-plus2-swd.webp)
+
+![SWD flashing: open G5 board wired to an M5StickC PLUS2, powered from a power bank](docs/images/gravacao-swd-m5stick.webp)
 
 Details, pin table, wiring diagrams, and the SWD procedure:
 [docs/HARDWARE-AND-SWD.md](docs/HARDWARE-AND-SWD.md).

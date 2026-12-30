@@ -122,6 +122,10 @@ leia os registradores/regiões sem escrever nada.
 
 ![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](images/m5stickc-plus2-swd.webp)
 
+![Gravação por SWD: placa do G5 aberta ligada ao M5StickC PLUS2, alimentado por power bank](images/gravacao-swd-m5stick.webp)
+
+Criar o gravador e usar a ferramenta, passo a passo: [FERRAMENTAS.md](FERRAMENTAS.md).
+
 O autor usou um **M5StickC PLUS2** transformado em gravador SWD por
 firmware próprio, controlado por uma página local na rede. A ligação que
 funcionou foi:

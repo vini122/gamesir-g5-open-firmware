@@ -1,7 +1,10 @@
 # Compilar e instalar
 
-Este repositório tem só código-fonte. SDK, toolchain e programas de
-gravação são externos, obtidos nos fornecedores.
+**Português** · [English](BUILD-AND-INSTALL.md)
+
+O guia mastigado, com as ferramentas prontas, está em
+[FERRAMENTAS.md](FERRAMENTAS.md). Esta página é a referência. SDK e
+toolchain são externos, obtidos nos fornecedores.
 
 ## Ferramentas e versões usadas
 

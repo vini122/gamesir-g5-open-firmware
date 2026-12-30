@@ -121,6 +121,10 @@ without writing.
 
 ![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](images/m5stickc-plus2-swd.webp)
 
+![SWD flashing: open G5 board wired to an M5StickC PLUS2, powered from a power bank](images/gravacao-swd-m5stick.webp)
+
+Building the programmer and using the tool, step by step: [TOOLS.md](TOOLS.md).
+
 The author used an **M5StickC PLUS2** turned into an SWD programmer by
 custom firmware, controlled from a local network page. The wiring that
 worked was:

@@ -19,9 +19,11 @@ Versão atual do código neste repositório: **0.42**.
 O repositório contém o **código-fonte, a documentação e uma release pronta**
 (`release/v0.42/`): imagem completa, SoftDevice S132, bootloader livre,
 aplicativo 0.42 e pacote DFU assinado, com hashes e notas de release —
-chegar e instalar. Não há programas prontos de compilar/instalar, SDK nem
-toolchain aqui dentro: quem quiser compilar usa as ferramentas da Nordic
-descritas abaixo.
+chegar e instalar. Também há **ferramentas prontas** em `tools/` para
+enviar DFU por Bluetooth, compilar e gravar por SWD (inclusive criar o
+seu gravador com ESP32/M5StickC PLUS2), ensinadas passo a passo em
+[docs/FERRAMENTAS.md](docs/FERRAMENTAS.md). SDK e toolchain da Nordic/ARM
+não vêm aqui dentro, de propósito.
 
 ## O que já funciona
 
@@ -129,6 +131,7 @@ app/          aplicativo (main.c, g5_core, g5_hw, config, Makefile, linker)
 bootloader/   bootloader DFU livre (sem anti-rollback) + chave pública
 tests/        teste de host da lógica de zonas/botões (test_core.c)
 docs/         hardware, pinos, SWD e passo a passo de compilação/instalação
+tools/        enviar DFU, compilar, gravar por SWD e probe ESP32/M5Stick
 ```
 
 ## O que você precisa
@@ -150,7 +153,9 @@ Nada disso vem neste repositório, de propósito.
 ## Compilar (resumo)
 
 O passo a passo completo está em
-[docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md). Em resumo, os
+[docs/FERRAMENTAS.md](docs/FERRAMENTAS.md) (mastigado, com as ferramentas
+prontas) e [docs/COMPILAR-E-INSTALAR.md](docs/COMPILAR-E-INSTALAR.md)
+(referência). Em resumo, os
 Makefiles esperam o código dentro da árvore do SDK:
 
 ```sh
@@ -210,6 +215,8 @@ publicada aqui. Na prática:
 ![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](docs/images/swd-pads.webp)
 
 ![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](docs/images/m5stickc-plus2-swd.webp)
+
+![Gravação por SWD: placa do G5 aberta ligada ao M5StickC PLUS2, alimentado por power bank](docs/images/gravacao-swd-m5stick.webp)
 
 Detalhes, tabela de pinos, diagramas de ligação e o procedimento SWD:
 [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md).
