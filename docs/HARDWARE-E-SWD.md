@@ -14,6 +14,8 @@
   falando com o nRF52832 por UART.
 - Sem motor de vibração.
 
+![Placa inteira do GameSir G5 aberta: chip principal, chip USB e pads SWD destacados](images/placa-inteira.webp)
+
 ## Mapa de flash
 
 | Região | Endereço | Observação |
@@ -117,6 +119,8 @@ nRF52832. Antes de apagar, confirme IDCODE e, se a ferramenta permitir,
 leia os registradores/regiões sem escrever nada.
 
 ### Caso usado neste projeto: M5StickC PLUS2 (ESP32)
+
+![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](images/m5stickc-plus2-swd.webp)
 
 O autor usou um **M5StickC PLUS2** transformado em gravador SWD por
 firmware próprio, controlado por uma página local na rede. A ligação que

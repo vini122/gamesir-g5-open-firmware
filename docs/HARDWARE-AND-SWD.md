@@ -14,6 +14,8 @@
   to the nRF52832 over UART.
 - No vibration motor.
 
+![Whole GameSir G5 board opened: main chip, USB chip, and SWD pads highlighted](images/placa-inteira.webp)
+
 ## Flash map
 
 | Region | Address | Notes |
@@ -116,6 +118,8 @@ confirm the IDCODE and, if the tool allows it, read registers/regions
 without writing.
 
 ### Used in this project: M5StickC PLUS2 (ESP32)
+
+![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](images/m5stickc-plus2-swd.webp)
 
 The author used an **M5StickC PLUS2** turned into an SWD programmer by
 custom firmware, controlled from a local network page. The wiring that

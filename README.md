@@ -205,7 +205,11 @@ publicada aqui. Na prática:
 - Chip USB secundário por UART 115200: RX P0.16, TX P0.17.
 - Trava de energia P0.30; carga P0.29; bateria (a confirmar) AIN7/P0.31.
 
+![Placa inteira do GameSir G5 aberta: chip principal, chip USB e pads SWD destacados](docs/images/placa-inteira.webp)
+
 ![Pads SWD da placa do GameSir G5: CLK, DIO, GND e VDD (não ligar)](docs/images/swd-pads.webp)
+
+![M5StickC PLUS2 usado como gravador SWD: G36/G25 para CLK, G26 para DIO e GND para GND](docs/images/m5stickc-plus2-swd.webp)
 
 Detalhes, tabela de pinos, diagramas de ligação e o procedimento SWD:
 [docs/HARDWARE-E-SWD.md](docs/HARDWARE-E-SWD.md).

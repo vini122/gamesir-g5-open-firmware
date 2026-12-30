@@ -202,7 +202,11 @@ published here. In practice:
 - Secondary USB chip over 115200 baud UART: RX P0.16, TX P0.17.
 - Power latch P0.30; charge P0.29; battery, to be confirmed, AIN7/P0.31.
 
+![Whole GameSir G5 board opened: main chip, USB chip, and SWD pads highlighted](docs/images/placa-inteira.webp)
+
 ![GameSir G5 SWD pads: CLK, DIO, GND, and VDD (do not connect)](docs/images/swd-pads.webp)
+
+![M5StickC PLUS2 used as SWD programmer: G36/G25 to CLK, G26 to DIO, and GND to GND](docs/images/m5stickc-plus2-swd.webp)
 
 Details, pin table, wiring diagrams, and the SWD procedure:
 [docs/HARDWARE-AND-SWD.md](docs/HARDWARE-AND-SWD.md).
